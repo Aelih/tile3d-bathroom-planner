@@ -1,0 +1,3988 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tile3D Pro — CAD Проектирование раскладки плитки (Сложная геометрия)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      user-select: none;
+      overflow: hidden;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+    input[type="range"] {
+      accent-color: #3b82f6;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { overflow: visible !important; background: white !important; color: black !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen w-screen flex flex-col">
+
+  <!-- TOP HEADER BAR -->
+  <header class="no-print h-13 bg-slate-900 border-b border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-20">
+    <!-- Brand -->
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/20">
+        <i data-lucide="grid" class="w-4 h-4 text-white"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="font-bold text-sm tracking-tight text-white">Tile3D</span>
+          <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">CAD Pro</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Полигональные стены · Ниши · Инсталляции · Раскрой</p>
+      </div>
+    </div>
+
+    <!-- Center View Mode Switcher (3D / 2D План сверху / 2D Развертка / Смета) -->
+    <div class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+      <button id="btn-view-3d" onclick="setViewMode('3d')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-blue-600 text-white shadow">
+        <i data-lucide="box" class="w-3.5 h-3.5"></i>
+        <span>3D Вид</span>
+      </button>
+      <button id="btn-view-plan" onclick="setViewMode('plan')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+        <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+        <span>2D План сверху</span>
+      </button>
+      <button id="btn-view-2d" onclick="setViewMode('2d')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+        <i data-lucide="ruler" class="w-3.5 h-3.5"></i>
+        <span>2D Развертка</span>
+      </button>
+      <button id="btn-view-estimate" onclick="setViewMode('estimate')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white">
+        <i data-lucide="calculator" class="w-3.5 h-3.5"></i>
+        <span>Смета</span>
+      </button>
+    </div>
+
+    <!-- Right Toolbar Actions -->
+    <div class="flex items-center gap-1.5">
+      <button onclick="toggleCutWarning()" id="btn-cut-warn" title="Подсветить узкие подрезки (< 100 мм)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition">
+        <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Подрезки &lt;100мм</span>
+      </button>
+
+      <button onclick="toggleFixturesVisibility()" id="btn-toggle-fixtures" title="Показать/скрыть сантехнику в 3D" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-blue-400 hover:bg-slate-700 transition">
+        <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+        <span class="hidden lg:inline">Сантехника</span>
+      </button>
+
+      <div class="h-5 w-px bg-slate-800 mx-0.5"></div>
+
+      <button onclick="exportProjectJSON()" title="Сохранить проект (.json)" class="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition">
+        <i data-lucide="download" class="w-4 h-4"></i>
+      </button>
+      <label title="Загрузить проект (.json)" class="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition cursor-pointer">
+        <i data-lucide="upload" class="w-4 h-4"></i>
+        <input type="file" accept=".json" onchange="importProjectJSON(event)" class="hidden" />
+      </label>
+      <button onclick="window.print()" title="Печать развертки / сметы" class="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition hidden sm:flex">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- LEFT PANEL: GEOMETRY, NICHES/BOXES, EXCLUSIONS, FIXTURES, BLUEPRINT -->
+    <aside id="left-panel" class="no-print w-80 lg:w-[350px] bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-10 overflow-hidden">
+      <!-- Left Navigation Tabs -->
+      <div class="grid grid-cols-5 border-b border-slate-800 bg-slate-950/60 text-[10px] font-medium shrink-0">
+        <button onclick="setLeftTab('geometry')" id="ltab-geometry" class="py-2.5 px-1 border-b-2 border-blue-500 text-blue-400 flex flex-col items-center justify-center gap-0.5">
+          <i data-lucide="pentagon" class="w-3.5 h-3.5"></i>
+          <span>Геометрия</span>
+        </button>
+        <button onclick="setLeftTab('structures')" id="ltab-structures" class="py-2.5 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex flex-col items-center justify-center gap-0.5">
+          <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+          <span>Ниши/Короба</span>
+        </button>
+        <button onclick="setLeftTab('exclusions')" id="ltab-exclusions" class="py-2.5 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex flex-col items-center justify-center gap-0.5 relative">
+          <i data-lucide="square-dashed-bottom" class="w-3.5 h-3.5"></i>
+          <span>Вычеты</span>
+          <span id="exclusions-badge" class="absolute top-1 right-1.5 w-3.5 h-3.5 rounded-full bg-amber-500/20 text-amber-400 text-[9px] flex items-center justify-center font-mono-num">2</span>
+        </button>
+        <button onclick="setLeftTab('fixtures')" id="ltab-fixtures" class="py-2.5 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex flex-col items-center justify-center gap-0.5">
+          <i data-lucide="bath" class="w-3.5 h-3.5"></i>
+          <span>Сантехника</span>
+        </button>
+        <button onclick="setLeftTab('blueprint')" id="ltab-blueprint" class="py-2.5 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex flex-col items-center justify-center gap-0.5">
+          <i data-lucide="image" class="w-3.5 h-3.5"></i>
+          <span>Чертеж</span>
+        </button>
+      </div>
+
+      <!-- Left Tab Contents -->
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-4">
+
+        <!-- TAB 1: POLYGONAL ROOM GEOMETRY -->
+        <div id="lpanel-geometry" class="space-y-3.5">
+          <!-- Room Presets -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Пресеты контура стен</h3>
+              <span class="text-[11px] font-mono-num text-blue-400" id="room-area-badge">4.68 м²</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="applyGeometryPreset('rect')" class="text-[11px] py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left transition">
+                Прямоугольная (1800×2200)
+              </button>
+              <button onclick="applyGeometryPreset('l_shaft')" class="text-[11px] py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left transition">
+                Г-образная с вентшахтой
+              </button>
+              <button onclick="applyGeometryPreset('washer_niche')" class="text-[11px] py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left transition">
+                С нишей под стиральную
+              </button>
+              <button onclick="applyGeometryPreset('angled_5')" class="text-[11px] py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 text-left transition">
+                Сложный контур (5 углов)
+              </button>
+            </div>
+          </div>
+
+          <!-- Ceiling Height -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-300 font-medium">Высота потолка (мм)</span>
+              <span class="font-mono-num text-blue-400" id="val-room-height">2700 мм</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="range" id="inp-room-height" min="2000" max="3800" step="50" value="2700" oninput="updateCeilingHeight(this.value)" class="flex-1">
+              <input type="number" id="num-room-height" min="2000" max="3800" step="10" value="2700" onchange="updateCeilingHeight(this.value)" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono-num text-right">
+            </div>
+          </div>
+
+          <!-- Polygon Vertices Editor -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Вершины стен (X / Z мм)</h3>
+                <p class="text-[10px] text-slate-400">Можно двигать мышкой в «2D План сверху»</p>
+              </div>
+              <button onclick="addPolygonVertex()" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-medium transition">
+                <i data-lucide="plus" class="w-3 h-3"></i> Угол
+              </button>
+            </div>
+
+            <div id="vertices-list" class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Generated Wall Segments List -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Сегменты стен и поверхности</h3>
+            <div id="surface-list" class="space-y-1 max-h-56 overflow-y-auto pr-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: NICHES, BOXES & OPENINGS -->
+        <div id="lpanel-structures" class="hidden space-y-3.5">
+          <!-- Add Actions -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Добавить конструкцию</h3>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="addRecessedNiche()" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 text-xs font-medium transition">
+                <i data-lucide="panel-top-close" class="w-3.5 h-3.5"></i> Ниша в стене
+              </button>
+              <button onclick="addProtrudingBox('installation')" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-medium transition">
+                <i data-lucide="box" class="w-3.5 h-3.5"></i> Инсталляция
+              </button>
+              <button onclick="addProtrudingBox('tub_screen')" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-medium transition">
+                <i data-lucide="rectangle-horizontal" class="w-3.5 h-3.5"></i> Экран ванны
+              </button>
+              <button onclick="addWallOpening()" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+                <i data-lucide="door-open" class="w-3.5 h-3.5"></i> Проем / Окно
+              </button>
+            </div>
+          </div>
+
+          <!-- List of Recessed Niches -->
+          <div class="space-y-2">
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">Углубленные ниши с полками</h4>
+            <div id="niches-list" class="space-y-2.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- List of Protruding Boxes / Installations / Screens -->
+          <div class="space-y-2 pt-2 border-t border-slate-800">
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-blue-400">Приставные короба и экраны</h4>
+            <div id="boxes-list" class="space-y-2.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- List of Door/Window Openings -->
+          <div class="space-y-2 pt-2 border-t border-slate-800">
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Дверные и оконные проемы</h4>
+            <div id="openings-list" class="space-y-2.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2.5: EXCLUSION ZONES (БЕЗ ПЛИТКИ: ЗА ВАННОЙ, ШКАФЫ, НИШИ ПОД СМ) -->
+        <div id="lpanel-exclusions" class="hidden space-y-3.5">
+          <!-- Auto Presets & Quick Create -->
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-400">Авто-вычеты и зоны</h3>
+              <span class="text-[11px] font-mono-num text-slate-400" id="total-exclusion-area-badge">0.00 м²</span>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Исключите участки за ванной, под мебелью или за встроенными шкафами — плитка там не рисуется и не попадает в смету.
+            </p>
+
+            <!-- Overlap setting for bathtub auto-exclusion -->
+            <div class="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 px-2.5 py-1.5 rounded-lg text-[11px]">
+              <span class="text-slate-300">Нахлест плитки за бортик ванны:</span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="tub-overlap-mm" value="30" min="0" max="150" step="5" class="w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono-num text-right text-amber-300">
+                <span class="text-slate-400">мм</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button onclick="autoGenerateBathtubWallExclusions()" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-medium transition">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Авто за ванной</span>
+              </button>
+              <button onclick="autoGenerateBathtubFloorExclusion()" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 text-[11px] font-medium transition">
+                <i data-lucide="arrow-down-to-line" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Вычет под ванной</span>
+              </button>
+              <button onclick="addExclusionZone('wardrobe')" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-medium transition">
+                <i data-lucide="door-closed" class="w-3.5 h-3.5 shrink-0 text-orange-400"></i>
+                <span>Зона шкафа</span>
+              </button>
+              <button onclick="addExclusionZone('custom')" class="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-[11px] font-medium transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5 shrink-0"></i>
+                <span>Своя зона</span>
+              </button>
+            </div>
+
+            <!-- Global Exclusion Toggle -->
+            <label class="flex items-start gap-2 pt-2 border-t border-slate-700/60 cursor-pointer text-[11px] text-slate-300">
+              <input type="checkbox" id="chk-strict-exclusions" checked onchange="toggleStrictExclusions(this.checked)" class="mt-0.5 rounded bg-slate-950 border-slate-700 text-amber-500">
+              <span>Исключать плитки, попадающие в зону вычета, и вычитать площадь из сметы</span>
+            </label>
+          </div>
+
+          <!-- List of Exclusion Zones -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Активные зоны без плитки</h4>
+              <span class="text-[10px] text-slate-500">Кликните для правки на 2D</span>
+            </div>
+            <div id="exclusions-list" class="space-y-2.5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SANITARY FIXTURES -->
+        <div id="lpanel-fixtures" class="hidden space-y-3">
+          <p class="text-[11px] text-slate-400 leading-relaxed">Разместите сантехнику по координатам X/Z (в мм) или перетащите её на вкладке «2D План сверху».</p>
+          <div id="fixtures-list" class="space-y-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- TAB 4: BLUEPRINT / PHOTO OVERLAY -->
+        <div id="lpanel-blueprint" class="hidden space-y-3">
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Подложка чертежа / фото</h3>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Загрузите план БТИ, чертеж разводки труб или фото стены для наложения поверх выбранной поверхности в 3D, 2D-развертке и на плане сверху.
+            </p>
+
+            <label class="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-xl bg-slate-900/60 cursor-pointer transition">
+              <i data-lucide="file-image" class="w-6 h-6 text-blue-400 mb-1.5"></i>
+              <span class="text-xs font-medium text-slate-200">Загрузить фото или чертеж</span>
+              <span class="text-[10px] text-slate-500 mt-0.5">PNG, JPG, WEBP</span>
+              <input type="file" accept="image/*" onchange="handleBlueprintUpload(event)" class="hidden" />
+            </label>
+
+            <div id="blueprint-controls" class="space-y-2.5 pt-2 border-t border-slate-700/60 hidden">
+              <div>
+                <label class="text-xs text-slate-400 block mb-1">Целевая поверхность:</label>
+                <select id="bp-target-surface" onchange="updateBlueprintSettings()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-400">Прозрачность подложки</span>
+                  <span class="font-mono-num text-slate-200" id="bp-opacity-val">55%</span>
+                </div>
+                <input type="range" id="bp-opacity" min="0" max="100" value="55" oninput="updateBlueprintSettings()" class="w-full">
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Масштаб X (%)</label>
+                  <input type="number" id="bp-scale-x" value="100" min="10" max="300" onchange="updateBlueprintSettings()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-num">
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Масштаб Y (%)</label>
+                  <input type="number" id="bp-scale-y" value="100" min="10" max="300" onchange="updateBlueprintSettings()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono-num">
+                </div>
+              </div>
+
+              <button onclick="removeBlueprint()" class="w-full py-1.5 px-3 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 text-xs font-medium transition">
+                Удалить чертеж-подложку
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2">
+            <h4 class="text-xs font-semibold text-slate-300">Демо-чертеж для теста</h4>
+            <p class="text-[11px] text-slate-400">Сгенерировать архитектурную схему привязки выводов воды и сантехники.</p>
+            <button onclick="loadDemoBlueprint()" class="w-full py-1.5 px-3 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-medium transition">
+              Загрузить демо-чертеж на пол
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- CENTER VIEWPORT (3D CANVAS / 2D TOP PLAN / 2D ELEVATION / ESTIMATE) -->
+    <main class="flex-1 relative bg-slate-950 overflow-hidden flex flex-col">
+
+      <!-- Floating Active Surface Selector Banner -->
+      <div class="no-print absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-3 py-1.5 rounded-xl shadow-lg max-w-full">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse shrink-0"></span>
+          <span class="text-xs text-slate-400 shrink-0">Поверхность:</span>
+          <select id="active-surface-select" onchange="selectSurface(this.value)" class="bg-transparent text-xs font-semibold text-white focus:outline-none cursor-pointer truncate max-w-[200px] sm:max-w-[280px]">
+            <!-- Populated dynamically -->
+          </select>
+          <span class="text-[11px] font-mono-num text-slate-400 border-l border-slate-700 pl-2 shrink-0" id="active-surface-dims">2200 × 2700 мм</span>
+        </div>
+
+        <!-- 3D Camera Presets -->
+        <div id="camera-presets-bar" class="pointer-events-auto flex items-center gap-1 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 p-1 rounded-xl shadow-lg">
+          <button onclick="setCameraPreset('iso')" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">Изометрия</button>
+          <button onclick="setCameraPreset('top')" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">Сверху</button>
+          <button onclick="setCameraPreset('front')" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">На стену 1</button>
+          <button onclick="setCameraPreset('right')" class="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">На стену 2</button>
+        </div>
+
+        <!-- 2D Plan Snap Controls -->
+        <div id="plan-controls-bar" class="hidden pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1 rounded-xl shadow-lg text-[11px]">
+          <span class="text-slate-400">Шаг привязки:</span>
+          <button onclick="setPlanSnap(10)" id="snap-10" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-num">10 мм</button>
+          <button onclick="setPlanSnap(50)" id="snap-50" class="px-2 py-0.5 rounded bg-blue-600 text-white font-mono-num">50 мм</button>
+          <button onclick="addPolygonVertex()" class="ml-1 px-2 py-0.5 rounded bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30">+ Угол</button>
+        </div>
+
+        <!-- 2D Elevation Interactive Controls -->
+        <div id="elev-controls-bar" class="hidden pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1 rounded-xl shadow-lg text-[11px]">
+          <button onclick="addExclusionOnCurrentSurface()" class="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-medium">
+            <i data-lucide="plus" class="w-3 h-3"></i> Зона вычета на эту поверхность
+          </button>
+          <span class="text-slate-400 hidden sm:inline">Тяните зону вычета или её углы мышкой</span>
+        </div>
+      </div>
+
+      <!-- 1. 3D VIEWPORT CONTAINER -->
+      <div id="viewport-3d" class="w-full h-full relative">
+        <canvas id="three-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+        <div class="no-print absolute bottom-3 left-3 bg-slate-900/85 backdrop-blur border border-slate-800 px-3 py-1.5 rounded-lg text-[11px] text-slate-400 pointer-events-none">
+          ЛКМ — вращение · ПКМ — панорама · Колесо — зум · Клик по стене, нише, коробу или зоне вычета — выбор
+        </div>
+      </div>
+
+      <!-- 2. INTERACTIVE 2D TOP PLAN ("2D ПЛАН СВЕРХУ") -->
+      <div id="viewport-plan" class="hidden w-full h-full flex flex-col items-center justify-center bg-slate-950 p-4 pt-14 relative">
+        <div class="w-full h-full bg-slate-900/60 border border-slate-800 rounded-2xl relative overflow-hidden">
+          <canvas id="canvas-plan" class="w-full h-full block cursor-crosshair"></canvas>
+        </div>
+        <div class="no-print mt-2 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-500 border-2 border-white inline-block"></span> Угол стены (тяните мышкой)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-400 inline-block"></span> Ниша в стене</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-cyan-500/40 border border-cyan-400 inline-block"></span> Короб / Инсталляция</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500/30 border border-amber-400 inline-block"></span> Сантехника / Вычет на полу (перетаскивается)</span>
+        </div>
+      </div>
+
+      <!-- 3. 2D ELEVATION ("2D РАЗВЕРТКА") VIEWPORT -->
+      <div id="viewport-2d" class="hidden w-full h-full flex flex-col items-center justify-center bg-slate-950 p-4 pt-14 relative">
+        <div class="w-full h-full bg-slate-900/60 border border-slate-800 rounded-2xl relative overflow-hidden flex items-center justify-center">
+          <canvas id="canvas-2d" class="w-full h-full block"></canvas>
+        </div>
+        <div class="no-print mt-2 flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-500/30 border border-emerald-400 inline-block"></span> Целая плитка</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-blue-500/30 border border-blue-400 inline-block"></span> Подрезка (&ge; 100 мм)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-red-500/50 border border-red-400 inline-block"></span> Узкая подрезка (&lt; 100 мм)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-amber-500/30 border border-dashed border-amber-400 inline-block"></span> Зона вычета (без плитки — интерактивно)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-400 inline-block"></span> Вырез ниши / проема</span>
+        </div>
+      </div>
+
+      <!-- 4. ESTIMATE & MATERIAL CALCULATION ("СМЕТА") VIEWPORT -->
+      <div id="viewport-estimate" class="hidden w-full h-full overflow-y-auto p-6 pt-16 bg-slate-950">
+        <div class="max-w-5xl mx-auto space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div>
+              <h2 class="text-lg font-bold text-white">Спецификация материалов, вычетов и раскрой</h2>
+              <p class="text-xs text-slate-400">Учтены стены сложного контура, откосы ниш/коробов и вычеты зон без плитки (за ванной, под шкафами и т.д.)</p>
+            </div>
+            <button onclick="window.print()" class="no-print inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition">
+              <i data-lucide="printer" class="w-4 h-4"></i> Печать сметы
+            </button>
+          </div>
+
+          <!-- Summary Cards -->
+          <div id="estimate-cards" class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Detailed Table per Surface -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Детализация по всем облицовываемым граням</h3>
+              <span class="text-[11px] text-slate-400">Запас на подрезку: +10%</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+                    <th class="py-2.5 px-3 font-medium">Поверхность</th>
+                    <th class="py-2.5 px-3 font-medium">Плитка (мм)</th>
+                    <th class="py-2.5 px-3 font-medium">Материал</th>
+                    <th class="py-2.5 px-3 font-medium text-right">Общая S</th>
+                    <th class="py-2.5 px-3 font-medium text-right text-amber-400">Вычеты</th>
+                    <th class="py-2.5 px-3 font-medium text-right">Чистая S</th>
+                    <th class="py-2.5 px-3 font-medium text-right">Цел / Рез</th>
+                    <th class="py-2.5 px-3 font-medium text-right">Заказ (+10%)</th>
+                    <th class="py-2.5 px-3 font-medium text-center">Раскрой</th>
+                  </tr>
+                </thead>
+                <tbody id="estimate-table-body" class="divide-y divide-slate-800/70">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Exclusions Breakdown Table -->
+          <div class="bg-slate-900 border border-amber-500/25 rounded-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between bg-amber-500/5">
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-300">Детализация зон вычета (без укладки плитки)</h3>
+              <span class="text-[11px] font-mono-num text-amber-400" id="estimate-excl-total-label">Итого исключено: 0.00 м²</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-950/70 text-slate-400 border-b border-slate-800">
+                    <th class="py-2 px-3 font-medium">Зона вычета</th>
+                    <th class="py-2 px-3 font-medium">Поверхность</th>
+                    <th class="py-2 px-3 font-medium">Тип основания</th>
+                    <th class="py-2 px-3 font-medium text-right">Габариты (мм)</th>
+                    <th class="py-2 px-3 font-medium text-right">Исключенная S</th>
+                    <th class="py-2 px-3 font-medium text-center">Статус</th>
+                  </tr>
+                </thead>
+                <tbody id="estimate-exclusions-body" class="divide-y divide-slate-800/70">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Material Grouping -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Сводка закупки по артикулам плитки, клею и затирке</h3>
+            <div id="estimate-materials-summary" class="space-y-2 text-xs">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- RIGHT PANEL: TILE LIBRARY & LAYOUT CONTROLS -->
+    <aside class="no-print w-72 lg:w-80 bg-slate-900 border-l border-slate-800 flex flex-col shrink-0 z-10 overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-slate-800 bg-slate-950/60 flex items-center justify-between shrink-0">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Раскладка плитки</span>
+        <button onclick="applyCurrentLayoutToAllWalls()" title="Скопировать плитку и смещение на все основные стены" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium">
+          На все стены
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3.5 space-y-4">
+
+        <!-- 1. Tile Dimensions -->
+        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold text-slate-200">Формат плитки (мм)</h4>
+            <span class="text-[11px] font-mono-num text-slate-400" id="tile-area-single">0.72 м²/шт</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setTileSizePreset(600, 1200)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono-num text-slate-200">600×1200</button>
+            <button onclick="setTileSizePreset(600, 600)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono-num text-slate-200">600×600</button>
+            <button onclick="setTileSizePreset(300, 600)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono-num text-slate-200">300×600</button>
+            <button onclick="setTileSizePreset(75, 300)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono-num text-slate-200">Кабанчик</button>
+            <button onclick="setTileSizePreset(200, 1200)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[11px] font-mono-num text-slate-200">200×1200</button>
+            <button onclick="setTileSizePreset(50, 50)" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono-num text-slate-200">Мозаика 50</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Ширина (мм)</label>
+              <input type="number" id="tile-w" min="20" max="3000" step="5" value="600" onchange="updateActiveSurfaceTile()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono-num text-white">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Высота (мм)</label>
+              <input type="number" id="tile-h" min="20" max="3000" step="5" value="1200" onchange="updateActiveSurfaceTile()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono-num text-white">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Texture & Material Library -->
+        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold text-slate-200">Коллекция / Текстура</h4>
+            <span class="text-[11px] text-blue-400 font-medium" id="active-material-name">Мрамор Calacatta</span>
+          </div>
+
+          <div id="material-swatches" class="grid grid-cols-4 gap-2">
+            <!-- Populated by JS -->
+          </div>
+
+          <div class="flex items-center gap-2 pt-1.5 border-t border-slate-700/60">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300 bg-slate-900 border border-slate-700 px-2 py-1 rounded-lg cursor-pointer hover:bg-slate-800">
+              <input type="color" id="custom-tile-color" value="#cbd5e1" onchange="setCustomTileColor(this.value)" class="w-4 h-4 rounded bg-transparent border-0 cursor-pointer">
+              <span>Цвет</span>
+            </label>
+            <label class="flex-1 flex items-center justify-center gap-1 text-[11px] text-slate-300 bg-slate-900 border border-slate-700 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-slate-800">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-blue-400"></i>
+              <span>Фото плитки</span>
+              <input type="file" accept="image/*" onchange="uploadCustomTileTexture(event)" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. Orientation & Bond Pattern -->
+        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+          <h4 class="text-xs font-semibold text-slate-200">Ориентация и способ укладки</h4>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btn-orient-horiz" onclick="setOrientation('horizontal')" class="py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-blue-600 border-blue-500 text-white">
+              <i data-lucide="rectangle-horizontal" class="w-3.5 h-3.5"></i> Горизонтально
+            </button>
+            <button id="btn-orient-vert" onclick="setOrientation('vertical')" class="py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800">
+              <i data-lucide="rectangle-vertical" class="w-3.5 h-3.5"></i> Вертикально
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-1.5 pt-1">
+            <button id="btn-pat-grid" onclick="setPattern('grid')" class="pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-blue-600/20 border-blue-500 text-blue-300">
+              Шов в шов
+            </button>
+            <button id="btn-pat-half" onclick="setPattern('half')" class="pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800">
+              Вразбежку 1/2
+            </button>
+            <button id="btn-pat-third" onclick="setPattern('third')" class="pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800">
+              Смещение 1/3
+            </button>
+            <button id="btn-pat-herringbone" onclick="setPattern('herringbone')" class="pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800">
+              Ёлочка (90°)
+            </button>
+          </div>
+        </div>
+
+        <!-- 4. Alignment & Fine Offset -->
+        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold text-slate-200">Привязка и подрезки</h4>
+            <button onclick="autoOptimizeAlignment()" class="text-[11px] bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 px-2 py-0.5 rounded-md font-medium transition">
+              Авто-оптимизация
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+            <button onclick="alignSurface('left-bottom')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">От лев. угла</button>
+            <button onclick="alignSurface('center-x')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">Центр по X</button>
+            <button onclick="alignSurface('center-both')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">Центр X и Y</button>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Смещение по X (мм)</span>
+              <span class="font-mono-num text-slate-200" id="val-offset-x">0 мм</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="range" id="inp-offset-x" min="-1200" max="1200" step="5" value="0" oninput="updateOffset('x', this.value)" class="flex-1">
+              <input type="number" id="num-offset-x" step="5" value="0" onchange="updateOffset('x', this.value)" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono-num text-right">
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-400">Смещение по Y (мм)</span>
+              <span class="font-mono-num text-slate-200" id="val-offset-y">0 мм</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="range" id="inp-offset-y" min="-1200" max="1200" step="5" value="0" oninput="updateOffset('y', this.value)" class="flex-1">
+              <input type="number" id="num-offset-y" step="5" value="0" onchange="updateOffset('y', this.value)" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-1 text-xs font-mono-num text-right">
+            </div>
+          </div>
+
+          <div id="surface-cut-status" class="p-2 rounded-lg bg-slate-900 border border-slate-700 text-[11px] flex items-center justify-between">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- 5. Grout Settings -->
+        <div class="bg-slate-800/50 rounded-xl p-3 border border-slate-800 space-y-2.5">
+          <h4 class="text-xs font-semibold text-slate-200">Межплиточный шов (затирка)</h4>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex-1">
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Ширина шва</span>
+                <span class="font-mono-num text-slate-200" id="val-grout-width">2.0 мм</span>
+              </div>
+              <input type="range" id="inp-grout-width" min="0" max="8" step="0.5" value="2" oninput="updateGrout()" class="w-full">
+            </div>
+            <div>
+              <span class="text-[11px] text-slate-400 block mb-1">Цвет</span>
+              <input type="color" id="inp-grout-color" value="#94a3b8" onchange="updateGrout()" class="w-9 h-8 rounded-lg bg-slate-950 border border-slate-700 cursor-pointer">
+            </div>
+          </div>
+          <div class="flex gap-1.5 pt-1">
+            <button onclick="setGroutColor('#f8fafc')" class="w-6 h-6 rounded-full bg-slate-50 border border-slate-600" title="Белый"></button>
+            <button onclick="setGroutColor('#cbd5e1')" class="w-6 h-6 rounded-full bg-slate-300 border border-slate-600" title="Светло-серый"></button>
+            <button onclick="setGroutColor('#64748b')" class="w-6 h-6 rounded-full bg-slate-500 border border-slate-600" title="Серый"></button>
+            <button onclick="setGroutColor('#1e293b')" class="w-6 h-6 rounded-full bg-slate-800 border border-slate-600" title="Графит"></button>
+            <button onclick="setGroutColor('#d6c7b2')" class="w-6 h-6 rounded-full bg-[#d6c7b2] border border-slate-600" title="Жасмин / Беж"></button>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast-box" class="no-print fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toast-content" class="bg-slate-800 text-white border border-slate-700 px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium flex items-center gap-2">
+      <i data-lucide="info" class="w-4 h-4 text-blue-400"></i>
+      <span id="toast-msg">Сообщение</span>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * TILE3D PRO — MATERIALS & PRESETS
+ * ============================================================================
+ */
+const MATERIALS = [
+  { id: 'concrete_light', name: 'Серый бетон', color: '#cbd5e1', secondary: '#94a3b8', type: 'stone', roughness: 0.65 },
+  { id: 'graphite_dark', name: 'Темный графит', color: '#334155', secondary: '#1e293b', type: 'stone', roughness: 0.6 },
+  { id: 'marble_white', name: 'Мрамор Calacatta', color: '#f8fafc', secondary: '#cbd5e1', type: 'marble', roughness: 0.25 },
+  { id: 'travertine_warm', name: 'Травертин беж', color: '#e7dcc8', secondary: '#c7b599', type: 'travertine', roughness: 0.55 },
+  { id: 'wood_oak', name: 'Дерево Дуб', color: '#b07d4f', secondary: '#855832', type: 'wood', roughness: 0.7 },
+  { id: 'terrazzo', name: 'Терраццо микс', color: '#e2e8f0', secondary: '#64748b', type: 'terrazzo', roughness: 0.45 },
+  { id: 'emerald_sage', name: 'Шалфей глянец', color: '#6ee7b7', secondary: '#34d399', type: 'gloss', roughness: 0.2 },
+  { id: 'navy_deep', name: 'Глубокий синий', color: '#1e3a8a', secondary: '#172554', type: 'gloss', roughness: 0.2 }
+];
+
+const EXCLUSION_FINISHES = [
+  { id: 'plaster', name: 'Штукатурка / Черновая стена', color: '#475569', stripe: '#64748b' },
+  { id: 'paint',   name: 'Влагостойкая покраска',      color: '#cbd5e1', stripe: '#94a3b8' },
+  { id: 'drywall', name: 'Гипсокартон (ГКЛВ)',         color: '#3f6212', stripe: '#4d7c0f' },
+  { id: 'cabinet', name: 'Корпус встроенного шкафа',    color: '#78350f', stripe: '#92400e' },
+  { id: 'screed',  name: 'Стяжка / Гидроизоляция пола', color: '#334155', stripe: '#475569' }
+];
+
+function createDefaultLayout(matId = 'concrete_light', w = 600, h = 1200, orient = 'horizontal') {
+  return {
+    materialId: matId,
+    customColor: null,
+    customImage: null,
+    tileW: w,
+    tileH: h,
+    orientation: orient,
+    pattern: 'grid',
+    offsetX: 0,
+    offsetY: 0,
+    groutWidth: 2,
+    groutColor: '#94a3b8'
+  };
+}
+
+let state = {
+  viewMode: '3d', // '3d' | 'plan' | '2d' | 'estimate'
+  activeSurface: 'wall_0',
+  selectedExclusionId: 'excl_tub_1',
+  applyExclusions: true,
+  highlightNarrowCuts: true,
+  showFixtures: true,
+  planSnap: 50,
+
+  room: {
+    height: 2700,
+    vertices: [
+      { x: 0, z: 0 },
+      { x: 2400, z: 0 },
+      { x: 2400, z: 1800 },
+      { x: 1700, z: 1800 },
+      { x: 1700, z: 2300 },
+      { x: 0, z: 2300 }
+    ]
+  },
+
+  surfaces: {},
+
+  niches: [
+    {
+      id: 'niche_1',
+      name: 'Ниша над ванной с полками',
+      wallIndex: 0,
+      offsetLeft: 550,
+      offsetBottom: 950,
+      w: 600,
+      h: 900,
+      depth: 140,
+      shelves: 2,
+      shelfType: 'glass'
+    }
+  ],
+
+  boxes: [
+    {
+      id: 'box_inst_1',
+      type: 'installation',
+      name: 'Короб инсталляции',
+      wallIndex: 0,
+      offsetLeft: 1750,
+      offsetBottom: 0,
+      w: 650,
+      h: 1200,
+      depth: 200
+    }
+  ],
+
+  // Door & window openings (subtracted from wall area & cut in 3D/2D)
+  openings: [
+    {
+      id: 'open_door_1',
+      type: 'door',
+      name: 'Дверной проем',
+      wallIndex: 4,
+      offsetLeft: 450,
+      offsetBottom: 0,
+      w: 800,
+      h: 2050
+    }
+  ],
+
+  // Exclusion zones ("Без плитки": за ванной, встроенные шкафы, зоны под мебелью)
+  exclusions: [
+    {
+      id: 'excl_tub_1',
+      name: 'За ванной (длинная стена)',
+      surfaceId: 'wall_0',
+      x: 0,
+      y: 0,
+      w: 1700,
+      h: 550,
+      finish: 'plaster',
+      enabled: true
+    },
+    {
+      id: 'excl_tub_2',
+      name: 'За ванной (торцевая стена)',
+      surfaceId: 'wall_5',
+      x: 1600,
+      y: 0,
+      w: 700,
+      h: 550,
+      finish: 'plaster',
+      enabled: true
+    }
+  ],
+
+  // Sanitary fixtures positioned in X/Z world coordinates (mm)
+  fixtures: {
+    bathtub: { id: 'bathtub', name: 'Ванна акриловая', enabled: true, x: 0, z: 0, w: 1700, d: 700, h: 580, rotation: 0 },
+    toilet:  { id: 'toilet',  name: 'Унитаз подвесной', enabled: true, x: 1900, z: 200, w: 360, d: 530, h: 410, rotation: 0 },
+    vanity:  { id: 'vanity',  name: 'Тумба с раковиной', enabled: true, x: 1940, z: 950, w: 460, d: 800, h: 850, rotation: 0 }
+  },
+
+  blueprint: {
+    imageSrc: null,
+    imageObj: null,
+    targetSurface: 'floor',
+    opacity: 0.55,
+    scaleX: 100,
+    scaleY: 100
+  }
+};
+
+const materialPatternCache = {};
+
+/**
+ * ============================================================================
+ * POLYGONAL GEOMETRY & SURFACE HELPERS
+ * ============================================================================
+ */
+function ensureClockwisePolygon(verts) {
+  let area = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const j = (i + 1) % verts.length;
+    area += (verts[j].x - verts[i].x) * (verts[j].z + verts[i].z);
+  }
+  // Ensure consistent winding for inward normals in X/Z plane
+  if (area > 0) {
+    verts.reverse();
+  }
+}
+
+function getPolygonBounds() {
+  const verts = state.room.vertices;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  verts.forEach(v => {
+    minX = Math.min(minX, v.x);
+    maxX = Math.max(maxX, v.x);
+    minZ = Math.min(minZ, v.z);
+    maxZ = Math.max(maxZ, v.z);
+  });
+  return {
+    minX, maxX, minZ, maxZ,
+    width: Math.max(100, maxX - minX),
+    depth: Math.max(100, maxZ - minZ),
+    cx: (minX + maxX) / 2,
+    cz: (minZ + maxZ) / 2
+  };
+}
+
+function getPolygonAreaM2() {
+  const verts = state.room.vertices;
+  let sum = 0;
+  for (let i = 0; i < verts.length; i++) {
+    const j = (i + 1) % verts.length;
+    sum += verts[i].x * verts[j].z - verts[j].x * verts[i].z;
+  }
+  return Math.abs(sum) / 2 / 1_000_000;
+}
+
+function getWallSegments() {
+  const verts = state.room.vertices;
+  const H = state.room.height;
+  const segments = [];
+  for (let i = 0; i < verts.length; i++) {
+    const p1 = verts[i];
+    const p2 = verts[(i + 1) % verts.length];
+    const dx = p2.x - p1.x;
+    const dz = p2.z - p1.z;
+    const len = Math.max(50, Math.round(Math.hypot(dx, dz)));
+    const angle = Math.atan2(dz, dx);
+    // Inward normal for clockwise X/Z polygon
+    const nx = -dz / len;
+    const nz = dx / len;
+    segments.push({
+      id: `wall_${i}`,
+      index: i,
+      short: `Стена ${i + 1}`,
+      p1, p2, dx, dz, len, h: H, angle, nx, nz
+    });
+  }
+  return segments;
+}
+
+function ensureSurfaceConfig(surfKey, defaultMat = 'concrete_light', defaultW = 600, defaultH = 1200) {
+  if (!state.surfaces[surfKey]) {
+    const orient = surfKey === 'floor' ? 'horizontal' : 'horizontal';
+    state.surfaces[surfKey] = createDefaultLayout(defaultMat, defaultW, defaultH, orient);
+  }
+  return state.surfaces[surfKey];
+}
+
+function getAllTileableSurfaces() {
+  const list = [];
+  const bounds = getPolygonBounds();
+
+  // 1. Floor
+  ensureSurfaceConfig('floor', 'graphite_dark', 600, 600);
+  const floorExclArea = getSurfaceExclusions('floor').reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+  const grossFloorArea = getPolygonAreaM2();
+  list.push({
+    id: 'floor',
+    category: 'floor',
+    label: 'Пол ванной комнаты',
+    w: Math.round(bounds.width),
+    h: Math.round(bounds.depth),
+    holes: [],
+    grossAreaM2: grossFloorArea,
+    excludedAreaM2: floorExclArea,
+    netAreaM2: Math.max(0.05, grossFloorArea - floorExclArea)
+  });
+
+  // 2. Wall Segments
+  const walls = getWallSegments();
+  walls.forEach(w => {
+    ensureSurfaceConfig(w.id, 'concrete_light', 600, 1200);
+    const wallNiches = state.niches.filter(n => n.wallIndex === w.index);
+    const wallOpenings = state.openings.filter(o => o.wallIndex === w.index);
+    const holes = [
+      ...wallNiches.map(n => ({ x: n.offsetLeft, y: n.offsetBottom, w: n.w, h: n.h, label: n.name, kind: 'niche' })),
+      ...wallOpenings.map(o => ({ x: o.offsetLeft, y: o.offsetBottom, w: o.w, h: o.h, label: o.name, kind: 'opening' }))
+    ];
+    const holesArea = holes.reduce((acc, h) => acc + (h.w * h.h) / 1_000_000, 0);
+    const grossArea = Math.max(0.1, (w.len * w.h) / 1_000_000 - holesArea);
+    const exclArea = getSurfaceExclusions(w.id).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+
+    list.push({
+      id: w.id,
+      category: 'wall',
+      wallIndex: w.index,
+      label: `Стена ${w.index + 1} (${w.len}×${w.h} мм)`,
+      w: w.len,
+      h: w.h,
+      holes,
+      grossAreaM2: grossArea,
+      excludedAreaM2: exclArea,
+      netAreaM2: Math.max(0.0, grossArea - exclArea)
+    });
+  });
+
+  // 3. Recessed Niches (Back + Side/Top/Bottom Reveals)
+  state.niches.forEach(n => {
+    const backId = `${n.id}_back`;
+    const revealsId = `${n.id}_reveals`;
+    ensureSurfaceConfig(backId, 'terrazzo', 300, 600);
+    ensureSurfaceConfig(revealsId, 'marble_white', 300, 600);
+
+    const backGross = (n.w * n.h) / 1_000_000;
+    const backExcl = getSurfaceExclusions(backId).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+    list.push({
+      id: backId,
+      category: 'niche_back',
+      nicheId: n.id,
+      label: `${n.name} — Задняя стенка`,
+      w: n.w,
+      h: n.h,
+      holes: [],
+      grossAreaM2: backGross,
+      excludedAreaM2: backExcl,
+      netAreaM2: Math.max(0, backGross - backExcl)
+    });
+
+    // Combined perimeter strip for 4 reveals (left + right + top + bottom)
+    const perim = 2 * n.w + 2 * n.h;
+    const revGross = (perim * n.depth) / 1_000_000;
+    const revExcl = getSurfaceExclusions(revealsId).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+    list.push({
+      id: revealsId,
+      category: 'niche_reveals',
+      nicheId: n.id,
+      label: `${n.name} — Откосы (4 грани)`,
+      w: perim,
+      h: n.depth,
+      holes: [],
+      grossAreaM2: revGross,
+      excludedAreaM2: revExcl,
+      netAreaM2: Math.max(0, revGross - revExcl)
+    });
+  });
+
+  // 4. Protruding Boxes / Installations / Bathtub Screens
+  state.boxes.forEach(b => {
+    const frontId = `${b.id}_front`;
+    const sidesId = `${b.id}_sides`;
+    const topId   = `${b.id}_top`;
+    ensureSurfaceConfig(frontId, 'marble_white', 600, 1200);
+    ensureSurfaceConfig(sidesId, 'marble_white', 600, 1200);
+    ensureSurfaceConfig(topId, 'marble_white', 600, 600);
+
+    const fGross = (b.w * b.h) / 1_000_000;
+    const fExcl = getSurfaceExclusions(frontId).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+    list.push({
+      id: frontId,
+      category: 'box_front',
+      boxId: b.id,
+      label: `${b.name} — Фронт (${b.w}×${b.h})`,
+      w: b.w,
+      h: b.h,
+      holes: [],
+      grossAreaM2: fGross,
+      excludedAreaM2: fExcl,
+      netAreaM2: Math.max(0, fGross - fExcl)
+    });
+
+    const sGross = (b.depth * 2 * b.h) / 1_000_000;
+    const sExcl = getSurfaceExclusions(sidesId).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+    list.push({
+      id: sidesId,
+      category: 'box_sides',
+      boxId: b.id,
+      label: `${b.name} — Боковины (×2)`,
+      w: b.depth * 2,
+      h: b.h,
+      holes: [],
+      grossAreaM2: sGross,
+      excludedAreaM2: sExcl,
+      netAreaM2: Math.max(0, sGross - sExcl)
+    });
+
+    if (b.type !== 'tub_screen') {
+      const tGross = (b.w * b.depth) / 1_000_000;
+      const tExcl = getSurfaceExclusions(topId).reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+      list.push({
+        id: topId,
+        category: 'box_top',
+        boxId: b.id,
+        label: `${b.name} — Верхняя полка`,
+        w: b.w,
+        h: b.depth,
+        holes: [],
+        grossAreaM2: tGross,
+        excludedAreaM2: tExcl,
+        netAreaM2: Math.max(0, tGross - tExcl)
+      });
+    }
+  });
+
+  return list;
+}
+
+function getSurfaceExclusions(surfId) {
+  if (!state.applyExclusions) return [];
+  return state.exclusions.filter(e => e.enabled && e.surfaceId === surfId);
+}
+
+function getSurfaceMeta(surfId) {
+  const all = getAllTileableSurfaces();
+  return all.find(s => s.id === surfId) || all[0];
+}
+
+/**
+ * ============================================================================
+ * UI HELPERS & NOTIFICATIONS
+ * ============================================================================
+ */
+let toastTimer = null;
+function showToast(msg) {
+  const box = document.getElementById('toast-box');
+  document.getElementById('toast-msg').textContent = msg;
+  box.classList.remove('opacity-0');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.add('opacity-0'), 2800);
+}
+
+/**
+ * ============================================================================
+ * TILE GEOMETRY & CUT CALCULATION ENGINE (WITH HOLES & EXCLUSION ZONES)
+ * ============================================================================
+ */
+function rectFullyInsideRects(rx, ry, rw, rh, rects) {
+  for (const h of rects) {
+    if (rx >= h.x - 1 && rx + rw <= h.x + h.w + 1 && ry >= h.y - 1 && ry + rh <= h.y + h.h + 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function rectIntersectsRects(rx, ry, rw, rh, rects) {
+  for (const h of rects) {
+    const overlapX = Math.min(rx + rw, h.x + h.w) - Math.max(rx, h.x);
+    const overlapY = Math.min(ry + rh, h.y + h.h) - Math.max(ry, h.y);
+    if (overlapX > 2 && overlapY > 2) return true;
+  }
+  return false;
+}
+
+/**
+ * Clips a single tile rectangle [rx, ry, rw, rh] against exclusion zones:
+ * - Pieces completely inside an exclusion zone are discarded.
+ * - Partially overlapping tiles are cleanly trimmed along exclusion boundaries!
+ */
+function subtractExclusionsFromTile(rx, ry, rw, rh, exclusions) {
+  let pieces = [{ x: rx, y: ry, w: rw, h: rh, trimmedByExcl: false }];
+
+  for (const ex of exclusions) {
+    const nextPieces = [];
+    for (const p of pieces) {
+      const ix0 = Math.max(p.x, ex.x);
+      const iy0 = Math.max(p.y, ex.y);
+      const ix1 = Math.min(p.x + p.w, ex.x + ex.w);
+      const iy1 = Math.min(p.y + p.h, ex.y + ex.h);
+
+      // No intersection
+      if (ix1 <= ix0 + 1 || iy1 <= iy0 + 1) {
+        nextPieces.push(p);
+        continue;
+      }
+
+      // Split remaining visible portions around the excluded rectangle
+      // Left strip
+      if (ix0 > p.x + 2) {
+        nextPieces.push({ x: p.x, y: p.y, w: ix0 - p.x, h: p.h, trimmedByExcl: true });
+      }
+      // Right strip
+      if (p.x + p.w > ix1 + 2) {
+        nextPieces.push({ x: ix1, y: p.y, w: (p.x + p.w) - ix1, h: p.h, trimmedByExcl: true });
+      }
+      // Bottom middle strip
+      if (iy0 > p.y + 2) {
+        nextPieces.push({ x: ix0, y: p.y, w: ix1 - ix0, h: iy0 - p.y, trimmedByExcl: true });
+      }
+      // Top middle strip
+      if (p.y + p.h > iy1 + 2) {
+        nextPieces.push({ x: ix0, y: iy1, w: ix1 - ix0, h: (p.y + p.h) - iy1, trimmedByExcl: true });
+      }
+    }
+    pieces = nextPieces;
+  }
+  return pieces;
+}
+
+function computeSurfaceTiles(surfKey) {
+  const meta = getSurfaceMeta(surfKey);
+  const cfg = ensureSurfaceConfig(surfKey);
+  const surfW = meta.w;
+  const surfH = meta.h;
+  const holes = meta.holes || [];
+  const exclusions = getSurfaceExclusions(surfKey);
+
+  let tW = cfg.orientation === 'horizontal' ? Math.max(cfg.tileW, cfg.tileH) : Math.min(cfg.tileW, cfg.tileH);
+  let tH = cfg.orientation === 'horizontal' ? Math.min(cfg.tileW, cfg.tileH) : Math.max(cfg.tileW, cfg.tileH);
+  if (cfg.tileW === cfg.tileH) {
+    tW = cfg.tileW;
+    tH = cfg.tileH;
+  }
+
+  const grout = cfg.groutWidth;
+  const stepX = tW + grout;
+  const stepY = tH + grout;
+
+  const tiles = [];
+  let wholeCount = 0;
+  let cutCount = 0;
+  let excludedTileCount = 0;
+  let minCutW = tW;
+  let minCutH = tH;
+  let narrowCutsCount = 0;
+
+  const normOffX = ((cfg.offsetX % stepX) - stepX) % stepX;
+  const normOffY = ((cfg.offsetY % stepY) - stepY) % stepY;
+
+  const processCandidateTile = (x0, y0, cw, ch, nomW, nomH) => {
+    if (rectFullyInsideRects(x0, y0, cw, ch, holes)) return;
+
+    // Check if tile is fully inside an exclusion zone
+    if (exclusions.length > 0 && rectFullyInsideRects(x0, y0, cw, ch, exclusions)) {
+      excludedTileCount++;
+      return;
+    }
+
+    const clippedPieces = exclusions.length > 0
+      ? subtractExclusionsFromTile(x0, y0, cw, ch, exclusions)
+      : [{ x: x0, y: y0, w: cw, h: ch, trimmedByExcl: false }];
+
+    if (clippedPieces.length === 0) {
+      excludedTileCount++;
+      return;
+    }
+
+    clippedPieces.forEach(piece => {
+      if (piece.w <= 1 || piece.h <= 1) return;
+      const hitsHole = rectIntersectsRects(piece.x, piece.y, piece.w, piece.h, holes);
+      const cutAlongX = piece.w < nomW - 1.5;
+      const cutAlongY = piece.h < nomH - 1.5;
+      const isCut = cutAlongX || cutAlongY || hitsHole || piece.trimmedByExcl;
+      const isNarrow = (cutAlongX && piece.w < 100) || (cutAlongY && piece.h < 100);
+
+      if (isCut) {
+        cutCount++;
+        if (cutAlongX) minCutW = Math.min(minCutW, piece.w);
+        if (cutAlongY) minCutH = Math.min(minCutH, piece.h);
+        if (isNarrow) narrowCutsCount++;
+      } else {
+        wholeCount++;
+      }
+
+      tiles.push({
+        x: piece.x,
+        y: piece.y,
+        w: piece.w,
+        h: piece.h,
+        isCut,
+        isNarrow
+      });
+    });
+  };
+
+  if (cfg.pattern === 'herringbone') {
+    const plankL = Math.max(tW, tH);
+    const plankW = Math.min(tW, tH);
+    const cols = Math.ceil(surfW / plankW) + 4;
+    const rows = Math.ceil(surfH / plankW) + 4;
+
+    for (let r = -2; r < rows; r++) {
+      for (let c = -2; c < cols; c++) {
+        const isHoriz = ((r + c) % 2 === 0);
+        const rx = c * plankW + normOffX;
+        const ry = r * plankW + normOffY;
+        const rw = isHoriz ? plankL : plankW;
+        const rh = isHoriz ? plankW : plankL;
+
+        const x0 = Math.max(0, rx);
+        const y0 = Math.max(0, ry);
+        const x1 = Math.min(surfW, rx + rw);
+        const y1 = Math.min(surfH, ry + rh);
+
+        if (x1 - x0 > 1 && y1 - y0 > 1) {
+          processCandidateTile(x0, y0, x1 - x0, y1 - y0, rw, rh);
+        }
+      }
+    }
+  } else {
+    const startRow = Math.floor(-normOffY / stepY) - 1;
+    const endRow = Math.ceil((surfH - normOffY) / stepY) + 1;
+
+    for (let r = startRow; r <= endRow; r++) {
+      const yBase = r * stepY + normOffY;
+      const y0 = Math.max(0, yBase);
+      const y1 = Math.min(surfH, yBase + tH);
+      if (y1 - y0 <= 0.5) continue;
+
+      let rowShift = 0;
+      if (cfg.pattern === 'half') {
+        rowShift = (Math.abs(r) % 2) * (stepX * 0.5);
+      } else if (cfg.pattern === 'third') {
+        rowShift = (((r % 3) + 3) % 3) * (stepX / 3);
+      }
+
+      const startCol = Math.floor((-normOffX - rowShift) / stepX) - 1;
+      const endCol = Math.ceil((surfW - normOffX - rowShift) / stepX) + 1;
+
+      for (let c = startCol; c <= endCol; c++) {
+        const xBase = c * stepX + normOffX + rowShift;
+        const x0 = Math.max(0, xBase);
+        const x1 = Math.min(surfW, xBase + tW);
+        if (x1 - x0 <= 0.5) continue;
+
+        processCandidateTile(x0, y0, x1 - x0, y1 - y0, tW, tH);
+      }
+    }
+  }
+
+  const netTiles = Math.ceil(wholeCount + cutCount * 0.78);
+  const recommendedTiles = Math.ceil(netTiles * 1.10);
+
+  return {
+    surfW, surfH,
+    tW, tH,
+    holes,
+    exclusions,
+    tiles,
+    wholeCount,
+    cutCount,
+    excludedTileCount,
+    narrowCutsCount,
+    minCutW: Math.round(minCutW),
+    minCutH: Math.round(minCutH),
+    grossAreaM2: meta.grossAreaM2,
+    excludedAreaM2: meta.excludedAreaM2,
+    areaM2: meta.netAreaM2,
+    netTiles,
+    recommendedTiles
+  };
+}
+
+/**
+ * ============================================================================
+ * PROCEDURAL MATERIAL TEXTURE GENERATOR
+ * ============================================================================
+ */
+function getMaterialPatternCanvas(matId, customColor = null) {
+  const key = customColor ? `custom_${customColor}` : matId;
+  if (materialPatternCache[key]) return materialPatternCache[key];
+
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  if (customColor) {
+    ctx.fillStyle = customColor;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    for (let i = 0; i < 400; i++) ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    materialPatternCache[key] = c;
+    return c;
+  }
+
+  const mat = MATERIALS.find(m => m.id === matId) || MATERIALS[0];
+  ctx.fillStyle = mat.color;
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (mat.type === 'marble') {
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 2.5;
+    for (let v = 0; v < 5; v++) {
+      ctx.beginPath();
+      let x = (v * 60) % 256;
+      let y = 0;
+      ctx.moveTo(x, y);
+      while (y < 256) {
+        y += 24;
+        x += (Math.sin(y * 0.05 + v) * 18);
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (mat.type === 'wood') {
+    ctx.strokeStyle = mat.secondary;
+    ctx.globalAlpha = 0.28;
+    for (let y = 0; y < 256; y += 6) {
+      ctx.lineWidth = 1 + (y % 3);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(85, y + 4, 170, y - 4, 256, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1.0;
+  } else if (mat.type === 'terrazzo') {
+    const chips = ['#334155', '#94a3b8', '#d97706', '#0f172a', '#cbd5e1'];
+    for (let i = 0; i < 95; i++) {
+      ctx.fillStyle = chips[i % chips.length];
+      ctx.beginPath();
+      ctx.arc((i * 73) % 256, (i * 137) % 256, 2 + (i % 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (mat.type === 'travertine') {
+    ctx.fillStyle = mat.secondary;
+    ctx.globalAlpha = 0.22;
+    for (let i = 0; i < 70; i++) ctx.fillRect((i * 53) % 240, (i * 29) % 250, 14 + (i % 18), 2);
+    ctx.globalAlpha = 1.0;
+  } else {
+    ctx.fillStyle = mat.secondary;
+    ctx.globalAlpha = 0.14;
+    for (let i = 0; i < 350; i++) ctx.fillRect((i * 97) % 256, (i * 61) % 256, 3, 3);
+    ctx.globalAlpha = 1.0;
+  }
+
+  materialPatternCache[key] = c;
+  return c;
+}
+
+/**
+ * Generates a CanvasTexture for any surface (mapped cleanly in [0..1] UV space)
+ * Renders substrate/plaster finishes inside Exclusion Zones so no tiles appear there in 3D!
+ */
+function buildSurfaceThreeTexture(surfKey, showSelectionBorder = true) {
+  const cfg = ensureSurfaceConfig(surfKey);
+  const layout = computeSurfaceTiles(surfKey);
+  const { surfW, surfH, tiles, exclusions } = layout;
+
+  const maxDim = 1200;
+  const scale = Math.min(maxDim / Math.max(surfW, surfH), 0.55);
+  const cw = Math.max(64, Math.round(surfW * scale));
+  const ch = Math.max(64, Math.round(surfH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = cfg.groutColor;
+  ctx.fillRect(0, 0, cw, ch);
+
+  // 1. Render Exclusion Zones (Raw Plaster / Paint / Cabinet backing) first
+  exclusions.forEach(ex => {
+    const fin = EXCLUSION_FINISHES.find(f => f.id === ex.finish) || EXCLUSION_FINISHES[0];
+    const exX = ex.x * scale;
+    const exY = (surfH - ex.y - ex.h) * scale;
+    const exW = ex.w * scale;
+    const exH = ex.h * scale;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(exX, exY, exW, exH);
+    ctx.clip();
+
+    ctx.fillStyle = fin.color;
+    ctx.fillRect(exX, exY, exW, exH);
+
+    // Subtle architectural hatching on substrate
+    ctx.strokeStyle = fin.stripe;
+    ctx.lineWidth = 1.5;
+    const step = 14;
+    for (let d = -exH; d < exW + exH; d += step) {
+      ctx.beginPath();
+      ctx.moveTo(exX + d, exY);
+      ctx.lineTo(exX + d - exH, exY + exH);
+      ctx.stroke();
+    }
+
+    // Highlight border if this exclusion zone is currently selected
+    const isSelEx = state.selectedExclusionId === ex.id;
+    ctx.strokeStyle = isSelEx ? '#f59e0b' : 'rgba(245, 158, 11, 0.55)';
+    ctx.lineWidth = isSelEx ? 3 : 1.5;
+    ctx.strokeRect(exX + 1, exY + 1, Math.max(0, exW - 2), Math.max(0, exH - 2));
+    ctx.restore();
+  });
+
+  // 2. Render Clipped & Active Tiles
+  const patCanvas = cfg.customImage || getMaterialPatternCanvas(cfg.materialId, cfg.customColor);
+
+  tiles.forEach((t, idx) => {
+    const px = t.x * scale;
+    const py = (surfH - t.y - t.h) * scale;
+    const pw = t.w * scale;
+    const ph = t.h * scale;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw, ph);
+    ctx.clip();
+
+    ctx.drawImage(patCanvas, px, py, pw, ph);
+
+    const shadeVar = ((idx * 17) % 5) - 2;
+    if (shadeVar !== 0) {
+      ctx.fillStyle = shadeVar > 0 ? `rgba(255,255,255,${shadeVar * 0.012})` : `rgba(0,0,0,${Math.abs(shadeVar) * 0.015})`;
+      ctx.fillRect(px, py, pw, ph);
+    }
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, Math.max(0, pw - 1), Math.max(0, ph - 1));
+
+    if (state.highlightNarrowCuts && t.isNarrow) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 1, py + 1, Math.max(0, pw - 2), Math.max(0, ph - 2));
+    }
+
+    ctx.restore();
+  });
+
+  if (state.blueprint.imageObj && state.blueprint.targetSurface === surfKey) {
+    ctx.save();
+    ctx.globalAlpha = state.blueprint.opacity;
+    const bw = cw * (state.blueprint.scaleX / 100);
+    const bh = ch * (state.blueprint.scaleY / 100);
+    ctx.drawImage(state.blueprint.imageObj, (cw - bw) / 2, (ch - bh) / 2, bw, bh);
+    ctx.restore();
+  }
+
+  if (showSelectionBorder && state.activeSurface === surfKey) {
+    ctx.strokeStyle = '#3b82f6';
+    ctx.lineWidth = Math.max(4, cw * 0.008);
+    ctx.strokeRect(2, 2, cw - 4, ch - 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Normalize geometry UVs into [0..1] based on bounding box (x in [0..W], y in [0..H])
+ * Essential for THREE.ShapeGeometry with holes!
+ */
+function normalizeShapeUVs(geom, wMeters, hMeters) {
+  const pos = geom.attributes.position;
+  const uv = geom.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / wMeters;
+    const v = pos.getY(i) / hMeters;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+}
+
+/**
+ * ============================================================================
+ * THREE.JS 3D ENGINE (POLYGONAL WALLS + CUTOUT NICHES + BOXES + FIXTURES)
+ * ============================================================================
+ */
+let scene, camera, renderer, controls, raycaster, mouse;
+let roomGroup, fixturesGroup;
+const clickableMeshes = [];
+
+function initThreeJS() {
+  const container = document.getElementById('viewport-3d');
+  const canvas = document.getElementById('three-canvas');
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x090d16);
+
+  camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 60);
+  camera.position.set(2.8, 2.9, 3.6);
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.minDistance = 0.6;
+  controls.maxDistance = 14;
+  controls.target.set(0, 1.1, 0);
+
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.88);
+  hemiLight.position.set(0, 5, 0);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.72);
+  dirLight.position.set(2.8, 5.2, 3.4);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  scene.add(dirLight);
+
+  const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+  fillLight.position.set(-3, 2.5, -2.5);
+  scene.add(fillLight);
+
+  const gridHelper = new THREE.GridHelper(12, 24, 0x1e293b, 0x0f172a);
+  gridHelper.position.y = -0.005;
+  scene.add(gridHelper);
+
+  roomGroup = new THREE.Group();
+  fixturesGroup = new THREE.Group();
+  scene.add(roomGroup);
+  scene.add(fixturesGroup);
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  let downPos = { x: 0, y: 0 };
+  canvas.addEventListener('pointerdown', (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5) {
+      handle3DClick(e);
+    }
+  });
+
+  window.addEventListener('resize', onWindowResize);
+  rebuild3DScene();
+  animate3D();
+}
+
+function onWindowResize() {
+  const container = document.getElementById('viewport-3d');
+  if (container && renderer && camera) {
+    camera.aspect = container.clientWidth / container.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(container.clientWidth, container.clientHeight);
+  }
+  if (state.viewMode === '2d') render2DElevation();
+  if (state.viewMode === 'plan') render2DTopPlan();
+}
+
+function handle3DClick(event) {
+  const canvas = document.getElementById('three-canvas');
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickableMeshes, false);
+  if (hits.length > 0) {
+    const hit = hits[0];
+    const surfKey = hit.object.userData.surfaceKey;
+    if (surfKey) {
+      selectSurface(surfKey);
+      // Check if user clicked inside an exclusion zone on this surface
+      if (hit.uv) {
+        const meta = getSurfaceMeta(surfKey);
+        const clickX = hit.uv.x * meta.w;
+        const clickY = hit.uv.y * meta.h;
+        const hitExcl = getSurfaceExclusions(surfKey).find(e =>
+          clickX >= e.x && clickX <= e.x + e.w && clickY >= e.y && clickY <= e.y + e.h
+        );
+        if (hitExcl) {
+          state.selectedExclusionId = hitExcl.id;
+          setLeftTab('exclusions');
+          renderExclusionsPanel();
+          refreshActiveViews();
+          showToast(`Выбрана зона вычета: ${hitExcl.name}`);
+        }
+      }
+    }
+  }
+}
+
+function disposeGroup(group) {
+  while (group.children.length > 0) {
+    const obj = group.children[0];
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+      } else {
+        if (obj.material.map) obj.material.map.dispose();
+        obj.material.dispose();
+      }
+    }
+    group.remove(obj);
+  }
+}
+
+function rebuild3DScene() {
+  disposeGroup(roomGroup);
+  clickableMeshes.length = 0;
+
+  const bounds = getPolygonBounds();
+  const cx = bounds.cx / 1000;
+  const cz = bounds.cz / 1000;
+  const H = state.room.height / 1000;
+
+  // 1. POLYGONAL FLOOR (THREE.Shape extruded/flat with normalized bounding-box UVs)
+  const floorShape = new THREE.Shape();
+  state.room.vertices.forEach((v, idx) => {
+    const fx = (v.x - bounds.minX) / 1000;
+    const fy = (bounds.maxZ - v.z) / 1000; // flip Z to match shape Y
+    if (idx === 0) floorShape.moveTo(fx, fy);
+    else floorShape.lineTo(fx, fy);
+  });
+  floorShape.closePath();
+
+  const floorGeom = new THREE.ShapeGeometry(floorShape);
+  normalizeShapeUVs(floorGeom, Math.max(0.1, bounds.width / 1000), Math.max(0.1, bounds.depth / 1000));
+  const floorTex = buildSurfaceThreeTexture('floor');
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.45, side: THREE.FrontSide });
+  const floorMesh = new THREE.Mesh(floorGeom, floorMat);
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.position.set((bounds.minX / 1000) - cx, 0, (bounds.maxZ / 1000) - cz);
+  floorMesh.receiveShadow = true;
+  floorMesh.userData.surfaceKey = 'floor';
+  roomGroup.add(floorMesh);
+  clickableMeshes.push(floorMesh);
+
+  // 2. POLYGONAL WALLS WITH REAL CUTOUT HOLES FOR NICHES & OPENINGS
+  const walls = getWallSegments();
+  walls.forEach((w) => {
+    const wLenM = w.len / 1000;
+    const wallShape = new THREE.Shape();
+    wallShape.moveTo(0, 0);
+    wallShape.lineTo(wLenM, 0);
+    wallShape.lineTo(wLenM, H);
+    wallShape.lineTo(0, H);
+    wallShape.closePath();
+
+    // Add rectangular holes for recessed niches & openings on this wall
+    const wallNiches = state.niches.filter(n => n.wallIndex === w.index);
+    const wallOpenings = state.openings.filter(o => o.wallIndex === w.index);
+
+    [...wallNiches, ...wallOpenings].forEach(item => {
+      const x0 = Math.max(0.01, item.offsetLeft / 1000);
+      const y0 = Math.max(0.0, item.offsetBottom / 1000);
+      const x1 = Math.min(wLenM - 0.01, (item.offsetLeft + item.w) / 1000);
+      const y1 = Math.min(H - 0.01, (item.offsetBottom + item.h) / 1000);
+      if (x1 > x0 && y1 > y0) {
+        const hole = new THREE.Path();
+        // Clockwise winding for holes in counter-clockwise outer shape
+        hole.moveTo(x0, y0);
+        hole.lineTo(x0, y1);
+        hole.lineTo(x1, y1);
+        hole.lineTo(x1, y0);
+        hole.closePath();
+        wallShape.holes.push(hole);
+      }
+    });
+
+    const wallGeom = new THREE.ShapeGeometry(wallShape);
+    normalizeShapeUVs(wallGeom, wLenM, H);
+    const wallTex = buildSurfaceThreeTexture(w.id);
+
+    // FrontSide only so camera outside room automatically sees through near walls!
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallTex,
+      roughness: 0.45,
+      side: THREE.FrontSide
+    });
+
+    const wallMesh = new THREE.Mesh(wallGeom, wallMat);
+    // Position at p1, orient along p1->p2 so local +X is along wall, +Y is up, +Z is inward normal!
+    wallMesh.position.set(w.p1.x / 1000 - cx, 0, w.p1.z / 1000 - cz);
+    wallMesh.rotation.y = -w.angle;
+    wallMesh.receiveShadow = true;
+    wallMesh.userData.surfaceKey = w.id;
+    roomGroup.add(wallMesh);
+    clickableMeshes.push(wallMesh);
+
+    // Top rim edge line for architectural clarity
+    const edgePts = [
+      new THREE.Vector3(w.p1.x / 1000 - cx, H, w.p1.z / 1000 - cz),
+      new THREE.Vector3(w.p2.x / 1000 - cx, H, w.p2.z / 1000 - cz)
+    ];
+    const edgeLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(edgePts),
+      new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.35 })
+    );
+    roomGroup.add(edgeLine);
+
+    // 3. BUILD RECESSED NICHES (3D DEPTH BOX GOING OUTWARD -Z IN WALL LOCAL SPACE + SHELVES)
+    wallNiches.forEach(n => {
+      const nw = n.w / 1000;
+      const nh = n.h / 1000;
+      const nd = n.depth / 1000;
+      const nx = n.offsetLeft / 1000;
+      const ny = n.offsetBottom / 1000;
+
+      const nicheGroup = new THREE.Group();
+      nicheGroup.position.set(w.p1.x / 1000 - cx, 0, w.p1.z / 1000 - cz);
+      nicheGroup.rotation.y = -w.angle;
+
+      const backTex = buildSurfaceThreeTexture(`${n.id}_back`);
+      const revTex = buildSurfaceThreeTexture(`${n.id}_reveals`);
+      const backMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.4 });
+      const revMat = new THREE.MeshStandardMaterial({ map: revTex, roughness: 0.4 });
+
+      // Back wall of niche (at z = -nd, facing +Z)
+      const backMesh = new THREE.Mesh(new THREE.PlaneGeometry(nw, nh), backMat);
+      backMesh.position.set(nx + nw / 2, ny + nh / 2, -nd);
+      backMesh.userData.surfaceKey = `${n.id}_back`;
+      nicheGroup.add(backMesh);
+      clickableMeshes.push(backMesh);
+
+      // Left reveal (at x = nx, facing +X)
+      const leftMesh = new THREE.Mesh(new THREE.PlaneGeometry(nd, nh), revMat);
+      leftMesh.position.set(nx, ny + nh / 2, -nd / 2);
+      leftMesh.rotation.y = Math.PI / 2;
+      leftMesh.userData.surfaceKey = `${n.id}_reveals`;
+      nicheGroup.add(leftMesh);
+      clickableMeshes.push(leftMesh);
+
+      // Right reveal (at x = nx + nw, facing -X)
+      const rightMesh = new THREE.Mesh(new THREE.PlaneGeometry(nd, nh), revMat);
+      rightMesh.position.set(nx + nw, ny + nh / 2, -nd / 2);
+      rightMesh.rotation.y = -Math.PI / 2;
+      rightMesh.userData.surfaceKey = `${n.id}_reveals`;
+      nicheGroup.add(rightMesh);
+      clickableMeshes.push(rightMesh);
+
+      // Bottom reveal (at y = ny, facing +Y)
+      const botMesh = new THREE.Mesh(new THREE.PlaneGeometry(nw, nd), revMat);
+      botMesh.position.set(nx + nw / 2, ny, -nd / 2);
+      botMesh.rotation.x = -Math.PI / 2;
+      botMesh.userData.surfaceKey = `${n.id}_reveals`;
+      nicheGroup.add(botMesh);
+      clickableMeshes.push(botMesh);
+
+      // Top reveal (at y = ny + nh, facing -Y)
+      const topMesh = new THREE.Mesh(new THREE.PlaneGeometry(nw, nd), revMat);
+      topMesh.position.set(nx + nw / 2, ny + nh, -nd / 2);
+      topMesh.rotation.x = Math.PI / 2;
+      topMesh.userData.surfaceKey = `${n.id}_reveals`;
+      nicheGroup.add(topMesh);
+      clickableMeshes.push(topMesh);
+
+      // Warm LED strip glow at top of niche
+      const ledMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(nw * 0.92, 0.008, 0.012),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      ledMesh.position.set(nx + nw / 2, ny + nh - 0.006, -0.02);
+      nicheGroup.add(ledMesh);
+
+      // Shelves inside niche
+      const shelfCount = Math.max(0, Math.min(5, n.shelves || 0));
+      const shelfMat = n.shelfType === 'glass'
+        ? new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.55, roughness: 0.1 })
+        : revMat;
+
+      for (let s = 1; s <= shelfCount; s++) {
+        const sy = ny + (nh / (shelfCount + 1)) * s;
+        const shelfMesh = new THREE.Mesh(new THREE.BoxGeometry(nw - 0.004, 0.012, nd - 0.01), shelfMat);
+        shelfMesh.position.set(nx + nw / 2, sy, -nd / 2);
+        nicheGroup.add(shelfMesh);
+      }
+
+      roomGroup.add(nicheGroup);
+    });
+
+    // 4. BUILD PROTRUDING BOXES / INSTALLATIONS / BATHTUB SCREENS (+Z IN WALL LOCAL SPACE)
+    const wallBoxes = state.boxes.filter(b => b.wallIndex === w.index);
+    wallBoxes.forEach(b => {
+      const bw = b.w / 1000;
+      const bh = b.h / 1000;
+      const bd = b.depth / 1000;
+      const bx = b.offsetLeft / 1000;
+      const by = b.offsetBottom / 1000;
+
+      const boxGroup = new THREE.Group();
+      boxGroup.position.set(w.p1.x / 1000 - cx, 0, w.p1.z / 1000 - cz);
+      boxGroup.rotation.y = -w.angle;
+
+      const frontTex = buildSurfaceThreeTexture(`${b.id}_front`);
+      const sidesTex = buildSurfaceThreeTexture(`${b.id}_sides`);
+      const topTex   = buildSurfaceThreeTexture(`${b.id}_top`);
+
+      const frontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.45 });
+      const sidesMat = new THREE.MeshStandardMaterial({ map: sidesTex, roughness: 0.45 });
+      const topMat   = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.45 });
+
+      // Front face (at z = +bd, facing +Z)
+      const fMesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), frontMat);
+      fMesh.position.set(bx + bw / 2, by + bh / 2, bd);
+      fMesh.castShadow = true;
+      fMesh.receiveShadow = true;
+      fMesh.userData.surfaceKey = `${b.id}_front`;
+      boxGroup.add(fMesh);
+      clickableMeshes.push(fMesh);
+
+      // Left side face (at x = bx, facing -X)
+      const lMesh = new THREE.Mesh(new THREE.PlaneGeometry(bd, bh), sidesMat);
+      lMesh.position.set(bx, by + bh / 2, bd / 2);
+      lMesh.rotation.y = -Math.PI / 2;
+      lMesh.userData.surfaceKey = `${b.id}_sides`;
+      boxGroup.add(lMesh);
+      clickableMeshes.push(lMesh);
+
+      // Right side face (at x = bx + bw, facing +X)
+      const rMesh = new THREE.Mesh(new THREE.PlaneGeometry(bd, bh), sidesMat);
+      rMesh.position.set(bx + bw, by + bh / 2, bd / 2);
+      rMesh.rotation.y = Math.PI / 2;
+      rMesh.userData.surfaceKey = `${b.id}_sides`;
+      boxGroup.add(rMesh);
+      clickableMeshes.push(rMesh);
+
+      // Top shelf face (at y = by + bh, facing +Y)
+      const tMesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd), topMat);
+      tMesh.position.set(bx + bw / 2, by + bh, bd / 2);
+      tMesh.rotation.x = -Math.PI / 2;
+      tMesh.userData.surfaceKey = `${b.id}_top`;
+      boxGroup.add(tMesh);
+      clickableMeshes.push(tMesh);
+
+      // Flush button plate if installation
+      if (b.type === 'installation') {
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.85 });
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.015), chromeMat);
+        plate.position.set(bx + bw / 2, by + Math.min(bh - 0.16, 1.02), bd + 0.008);
+        boxGroup.add(plate);
+      }
+
+      roomGroup.add(boxGroup);
+    });
+  });
+
+  rebuild3DFixtures(cx, cz);
+}
+
+function rebuild3DFixtures(cx, cz) {
+  disposeGroup(fixturesGroup);
+  fixturesGroup.visible = state.showFixtures;
+
+  const f = state.fixtures;
+  const ceramicMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.15, metalness: 0.05 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.85 });
+  const woodVanityMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+
+  // 1. Bathtub
+  if (f.bathtub.enabled) {
+    const tw = f.bathtub.w / 1000;
+    const td = f.bathtub.d / 1000;
+    const th = f.bathtub.h / 1000;
+    const tx = f.bathtub.x / 1000 - cx + tw / 2;
+    const tz = f.bathtub.z / 1000 - cz + td / 2;
+
+    const tubGroup = new THREE.Group();
+    tubGroup.position.set(tx, 0, tz);
+    tubGroup.rotation.y = -(f.bathtub.rotation || 0) * Math.PI / 180;
+
+    const outer = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), ceramicMat);
+    outer.position.y = th / 2;
+    outer.castShadow = true;
+    outer.receiveShadow = true;
+    tubGroup.add(outer);
+
+    const inner = new THREE.Mesh(
+      new THREE.BoxGeometry(tw - 0.14, 0.02, td - 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.1 })
+    );
+    inner.position.y = th + 0.002;
+    tubGroup.add(inner);
+
+    const faucet = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.14), chromeMat);
+    faucet.position.set(0, th + 0.16, -td / 2 + 0.07);
+    tubGroup.add(faucet);
+
+    fixturesGroup.add(tubGroup);
+  }
+
+  // 2. Wall-hung Toilet
+  if (f.toilet.enabled) {
+    const uw = f.toilet.w / 1000;
+    const ud = f.toilet.d / 1000;
+    const uh = f.toilet.h / 1000;
+    const ux = f.toilet.x / 1000 - cx + uw / 2;
+    const uz = f.toilet.z / 1000 - cz + ud / 2;
+
+    const tGroup = new THREE.Group();
+    tGroup.position.set(ux, 0, uz);
+    tGroup.rotation.y = -(f.toilet.rotation || 0) * Math.PI / 180;
+
+    const bowl = new THREE.Mesh(new THREE.BoxGeometry(uw, uh * 0.65, ud), ceramicMat);
+    bowl.position.y = uh - (uh * 0.65) / 2;
+    bowl.castShadow = true;
+    tGroup.add(bowl);
+
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(uw * 0.94, 0.03, ud * 0.92), ceramicMat);
+    lid.position.y = uh + 0.015;
+    tGroup.add(lid);
+
+    fixturesGroup.add(tGroup);
+  }
+
+  // 3. Vanity & Sink
+  if (f.vanity.enabled) {
+    const vw = f.vanity.w / 1000;
+    const vd = f.vanity.d / 1000;
+    const vh = f.vanity.h / 1000;
+    const vx = f.vanity.x / 1000 - cx + vw / 2;
+    const vz = f.vanity.z / 1000 - cz + vd / 2;
+
+    const vGroup = new THREE.Group();
+    vGroup.position.set(vx, 0, vz);
+    vGroup.rotation.y = -(f.vanity.rotation || 0) * Math.PI / 180;
+
+    const cabH = vh * 0.65;
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(vw, cabH, vd), woodVanityMat);
+    cabinet.position.y = vh - cabH / 2 - 0.04;
+    cabinet.castShadow = true;
+    vGroup.add(cabinet);
+
+    const sink = new THREE.Mesh(new THREE.BoxGeometry(vw + 0.02, 0.06, vd + 0.02), ceramicMat);
+    sink.position.y = vh - 0.01;
+    vGroup.add(sink);
+
+    fixturesGroup.add(vGroup);
+  }
+}
+
+function animate3D() {
+  requestAnimationFrame(animate3D);
+  if (state.viewMode === '3d' && renderer && scene && camera) {
+    controls.update();
+    renderer.render(scene, camera);
+  }
+}
+
+function setCameraPreset(preset) {
+  const b = getPolygonBounds();
+  const L = Math.max(1.5, b.width / 1000);
+  const W = Math.max(1.5, b.depth / 1000);
+  const H = state.room.height / 1000;
+  controls.target.set(0, H * 0.42, 0);
+
+  switch (preset) {
+    case 'iso':   camera.position.set(L * 1.25, H * 1.15, W * 1.65); break;
+    case 'top':   controls.target.set(0, 0, 0); camera.position.set(0, Math.max(L, W) * 1.65, 0.01); break;
+    case 'front': camera.position.set(0, H * 0.5, W * 1.55); break;
+    case 'right': camera.position.set(-L * 1.55, H * 0.5, 0); break;
+  }
+  controls.update();
+}
+
+/**
+ * ============================================================================
+ * INTERACTIVE 2D TOP PLAN ("2D ПЛАН СВЕРХУ") WITH DRAGGABLE VERTICES, OBJECTS & FLOOR EXCLUSIONS
+ * ============================================================================
+ */
+let planTransform = { scale: 1, ox: 0, oy: 0 };
+let planDragTarget = null; // { type: 'vertex', index } | { type: 'fixture', key, ... } | { type: 'floor_excl', id, ... }
+
+function initPlanCanvasInteractions() {
+  const canvas = document.getElementById('canvas-plan');
+
+  function screenToWorld(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    return {
+      x: (sx - planTransform.ox) / planTransform.scale,
+      z: (sy - planTransform.oy) / planTransform.scale
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const wPos = screenToWorld(e.clientX, e.clientY);
+    const hitRadius = 18 / planTransform.scale;
+    const bounds = getPolygonBounds();
+
+    // 1. Check polygon vertices first
+    for (let i = 0; i < state.room.vertices.length; i++) {
+      const v = state.room.vertices[i];
+      if (Math.hypot(wPos.x - v.x, wPos.z - v.z) <= hitRadius) {
+        planDragTarget = { type: 'vertex', index: i };
+        return;
+      }
+    }
+
+    // 2. Check fixtures bounding boxes
+    for (const key of ['bathtub', 'toilet', 'vanity']) {
+      const f = state.fixtures[key];
+      if (!f.enabled) continue;
+      if (wPos.x >= f.x && wPos.x <= f.x + f.w && wPos.z >= f.z && wPos.z <= f.z + f.d) {
+        planDragTarget = { type: 'fixture', key, startX: wPos.x, startZ: wPos.z, origX: f.x, origZ: f.z };
+        return;
+      }
+    }
+
+    // 3. Check floor exclusion zones
+    const floorExcls = getSurfaceExclusions('floor');
+    for (const ex of floorExcls) {
+      const wx = bounds.minX + ex.x;
+      const wz = bounds.maxZ - ex.y - ex.h;
+      if (wPos.x >= wx && wPos.x <= wx + ex.w && wPos.z >= wz && wPos.z <= wz + ex.h) {
+        state.selectedExclusionId = ex.id;
+        planDragTarget = { type: 'floor_excl', id: ex.id, startX: wPos.x, startZ: wPos.z, origX: ex.x, origY: ex.y };
+        renderExclusionsPanel();
+        render2DTopPlan();
+        return;
+      }
+    }
+
+    // 4. Check wall segments click to select active surface
+    const walls = getWallSegments();
+    for (const w of walls) {
+      const l2 = w.len * w.len;
+      let t = ((wPos.x - w.p1.x) * w.dx + (wPos.z - w.p1.z) * w.dz) / l2;
+      t = Math.max(0, Math.min(1, t));
+      const projX = w.p1.x + t * w.dx;
+      const projZ = w.p1.z + t * w.dz;
+      if (Math.hypot(wPos.x - projX, wPos.z - projZ) <= hitRadius) {
+        selectSurface(w.id);
+        render2DTopPlan();
+        return;
+      }
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!planDragTarget) return;
+    const wPos = screenToWorld(e.clientX, e.clientY);
+    const snap = state.planSnap;
+
+    if (planDragTarget.type === 'vertex') {
+      const sx = Math.round(wPos.x / snap) * snap;
+      const sz = Math.round(wPos.z / snap) * snap;
+      state.room.vertices[planDragTarget.index] = { x: sx, z: sz };
+      renderVerticesList();
+      renderSurfaceList();
+      updateRoomAreaBadge();
+      render2DTopPlan();
+    } else if (planDragTarget.type === 'fixture') {
+      const f = state.fixtures[planDragTarget.key];
+      const dx = wPos.x - planDragTarget.startX;
+      const dz = wPos.z - planDragTarget.startZ;
+      f.x = Math.round((planDragTarget.origX + dx) / snap) * snap;
+      f.z = Math.round((planDragTarget.origZ + dz) / snap) * snap;
+      renderFixturesPanel();
+      render2DTopPlan();
+    } else if (planDragTarget.type === 'floor_excl') {
+      const ex = state.exclusions.find(item => item.id === planDragTarget.id);
+      if (ex) {
+        const dx = wPos.x - planDragTarget.startX;
+        const dz = wPos.z - planDragTarget.startZ;
+        ex.x = Math.max(0, Math.round((planDragTarget.origX + dx) / snap) * snap);
+        ex.y = Math.max(0, Math.round((planDragTarget.origY - dz) / snap) * snap);
+        renderExclusionsPanel();
+        render2DTopPlan();
+      }
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (planDragTarget) {
+      if (planDragTarget.type === 'vertex') {
+        ensureClockwisePolygon(state.room.vertices);
+        renderVerticesList();
+        renderSurfaceList();
+      }
+      planDragTarget = null;
+      refreshActiveViews();
+    }
+  });
+}
+
+function render2DTopPlan() {
+  const canvas = document.getElementById('canvas-plan');
+  const parent = canvas.parentElement;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = parent.clientWidth * dpr;
+  canvas.height = parent.clientHeight * dpr;
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const cw = parent.clientWidth;
+  const ch = parent.clientHeight;
+  ctx.clearRect(0, 0, cw, ch);
+
+  const bounds = getPolygonBounds();
+  const pad = 80;
+  const availW = Math.max(120, cw - pad * 2);
+  const availH = Math.max(120, ch - pad * 2);
+  const scale = Math.min(availW / Math.max(500, bounds.width), availH / Math.max(500, bounds.depth));
+
+  const ox = pad + (availW - bounds.width * scale) / 2 - bounds.minX * scale;
+  const oy = pad + (availH - bounds.depth * scale) / 2 - bounds.minZ * scale;
+  planTransform = { scale, ox, oy };
+
+  const toScreen = (wx, wz) => ({ x: ox + wx * scale, y: oy + wz * scale });
+
+  // 1. Background 500mm CAD Grid
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
+  ctx.lineWidth = 1;
+  const gridStep = 500;
+  for (let gx = Math.floor(bounds.minX / gridStep) * gridStep - 500; gx <= bounds.maxX + 500; gx += gridStep) {
+    const sx = ox + gx * scale;
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, ch); ctx.stroke();
+  }
+  for (let gz = Math.floor(bounds.minZ / gridStep) * gridStep - 500; gz <= bounds.maxZ + 500; gz += gridStep) {
+    const sy = oy + gz * scale;
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(cw, sy); ctx.stroke();
+  }
+
+  // 2. Floor Polygon Fill
+  ctx.save();
+  ctx.beginPath();
+  state.room.vertices.forEach((v, idx) => {
+    const p = toScreen(v.x, v.z);
+    if (idx === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.75)';
+  ctx.fill();
+
+  // Blueprint overlay on floor in Top Plan
+  if (state.blueprint.imageObj && state.blueprint.targetSurface === 'floor') {
+    ctx.clip();
+    ctx.globalAlpha = state.blueprint.opacity;
+    const bx = ox + bounds.minX * scale;
+    const by = oy + bounds.minZ * scale;
+    const bw = bounds.width * scale * (state.blueprint.scaleX / 100);
+    const bh = bounds.depth * scale * (state.blueprint.scaleY / 100);
+    ctx.drawImage(state.blueprint.imageObj, bx, by, bw, bh);
+  }
+  ctx.restore();
+
+  // 3. Draw Protruding Boxes & Recessed Niches along walls
+  const walls = getWallSegments();
+  walls.forEach(w => {
+    // Niches (indent outward)
+    state.niches.filter(n => n.wallIndex === w.index).forEach(n => {
+      const t0 = n.offsetLeft / w.len;
+      const t1 = (n.offsetLeft + n.w) / w.len;
+      const pA = { x: w.p1.x + w.dx * t0, z: w.p1.z + w.dz * t0 };
+      const pB = { x: w.p1.x + w.dx * t1, z: w.p1.z + w.dz * t1 };
+      const pC = { x: pB.x - w.nx * n.depth, z: pB.z - w.nz * n.depth };
+      const pD = { x: pA.x - w.nx * n.depth, z: pA.z - w.nz * n.depth };
+
+      const sA = toScreen(pA.x, pA.z), sB = toScreen(pB.x, pB.z), sC = toScreen(pC.x, pC.z), sD = toScreen(pD.x, pD.z);
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.35)';
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sA.x, sA.y); ctx.lineTo(sB.x, sB.y); ctx.lineTo(sC.x, sC.y); ctx.lineTo(sD.x, sD.y);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    });
+
+    // Boxes / Installations (protrude inward)
+    state.boxes.filter(b => b.wallIndex === w.index).forEach(b => {
+      const t0 = b.offsetLeft / w.len;
+      const t1 = (b.offsetLeft + b.w) / w.len;
+      const pA = { x: w.p1.x + w.dx * t0, z: w.p1.z + w.dz * t0 };
+      const pB = { x: w.p1.x + w.dx * t1, z: w.p1.z + w.dz * t1 };
+      const pC = { x: pB.x + w.nx * b.depth, z: pB.z + w.nz * b.depth };
+      const pD = { x: pA.x + w.nx * b.depth, z: pA.z + w.nz * b.depth };
+
+      const sA = toScreen(pA.x, pA.z), sB = toScreen(pB.x, pB.z), sC = toScreen(pC.x, pC.z), sD = toScreen(pD.x, pD.z);
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.32)';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sA.x, sA.y); ctx.lineTo(sB.x, sB.y); ctx.lineTo(sC.x, sC.y); ctx.lineTo(sD.x, sD.y);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    });
+  });
+
+  // 4. Draw Floor Exclusion Zones & Sanitary Fixtures
+  getSurfaceExclusions('floor').forEach(ex => {
+    const wx = bounds.minX + ex.x;
+    const wz = bounds.maxZ - ex.y - ex.h;
+    const p = toScreen(wx, wz);
+    const ew = ex.w * scale;
+    const eh = ex.h * scale;
+    ctx.save();
+    ctx.setLineDash([5, 3]);
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+    ctx.strokeStyle = state.selectedExclusionId === ex.id ? '#f59e0b' : '#d97706';
+    ctx.lineWidth = 2;
+    ctx.fillRect(p.x, p.y, ew, eh);
+    ctx.strokeRect(p.x, p.y, ew, eh);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 9px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`БЕЗ ПЛИТКИ: ${ex.name}`, p.x + ew / 2, p.y + 12);
+    ctx.restore();
+  });
+
+  Object.entries(state.fixtures).forEach(([key, f]) => {
+    if (!f.enabled) return;
+    const p = toScreen(f.x, f.z);
+    const fw = f.w * scale;
+    const fd = f.d * scale;
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(p.x, p.y, fw, fd);
+    ctx.strokeRect(p.x, p.y, fw, fd);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '600 10px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(f.name.split(' ')[0], p.x + fw / 2, p.y + fd / 2);
+  });
+
+  // 5. Draw Wall Segments & Lengths
+  walls.forEach(w => {
+    const s1 = toScreen(w.p1.x, w.p1.z);
+    const s2 = toScreen(w.p2.x, w.p2.z);
+    const isSel = state.activeSurface === w.id;
+
+    ctx.strokeStyle = isSel ? '#3b82f6' : '#cbd5e1';
+    ctx.lineWidth = isSel ? 5 : 3.5;
+    ctx.beginPath();
+    ctx.moveTo(s1.x, s1.y);
+    ctx.lineTo(s2.x, s2.y);
+    ctx.stroke();
+
+    // Wall length label offset outward
+    const mx = (s1.x + s2.x) / 2 - w.nx * 20;
+    const my = (s1.y + s2.y) / 2 - w.nz * 20;
+    ctx.fillStyle = isSel ? '#60a5fa' : '#94a3b8';
+    ctx.font = '600 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`С${w.index + 1}: ${w.len}`, mx, my);
+  });
+
+  // 6. Draw Draggable Vertices
+  state.room.vertices.forEach((v, idx) => {
+    const p = toScreen(v.x, v.z);
+    ctx.fillStyle = '#2563eb';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 10px "JetBrains Mono", monospace';
+    ctx.fillText(`P${idx + 1}`, p.x + 12, p.y - 10);
+  });
+}
+
+/**
+ * ============================================================================
+ * 2D ELEVATION ("2D РАЗВЕРТКА") CAD RENDERER WITH INTERACTIVE EXCLUSION ZONES
+ * ============================================================================
+ */
+let elevTransform = { scale: 1, ox: 0, oy: 0, surfW: 1000, surfH: 1000 };
+let elevDragState = null; // { id, mode: 'move' | 'nw' | 'ne' | 'sw' | 'se', startX, startY, origX, origY, origW, origH }
+
+function initElevationCanvasInteractions() {
+  const canvas = document.getElementById('canvas-2d');
+
+  function screenToWallMM(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    return {
+      x: (sx - elevTransform.ox) / elevTransform.scale,
+      y: elevTransform.surfH - (sy - elevTransform.oy) / elevTransform.scale
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state.viewMode !== '2d') return;
+    const pos = screenToWallMM(e.clientX, e.clientY);
+    const handleRad = 14 / elevTransform.scale;
+    const excls = getSurfaceExclusions(state.activeSurface);
+
+    // Check corner handles of exclusion zones first (reverse order for top-most)
+    for (let i = excls.length - 1; i >= 0; i--) {
+      const ex = excls[i];
+      const corners = [
+        { mode: 'nw', cx: ex.x, cy: ex.y + ex.h },
+        { mode: 'ne', cx: ex.x + ex.w, cy: ex.y + ex.h },
+        { mode: 'sw', cx: ex.x, cy: ex.y },
+        { mode: 'se', cx: ex.x + ex.w, cy: ex.y }
+      ];
+      for (const c of corners) {
+        if (Math.hypot(pos.x - c.cx, pos.y - c.cy) <= handleRad) {
+          state.selectedExclusionId = ex.id;
+          elevDragState = {
+            id: ex.id, mode: c.mode, startX: pos.x, startY: pos.y,
+            origX: ex.x, origY: ex.y, origW: ex.w, origH: ex.h
+          };
+          renderExclusionsPanel();
+          render2DElevation();
+          return;
+        }
+      }
+
+      // Check interior of exclusion zone to move
+      if (pos.x >= ex.x && pos.x <= ex.x + ex.w && pos.y >= ex.y && pos.y <= ex.y + ex.h) {
+        state.selectedExclusionId = ex.id;
+        elevDragState = {
+          id: ex.id, mode: 'move', startX: pos.x, startY: pos.y,
+          origX: ex.x, origY: ex.y, origW: ex.w, origH: ex.h
+        };
+        renderExclusionsPanel();
+        render2DElevation();
+        return;
+      }
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const pos = screenToWallMM(e.clientX, e.clientY);
+    if (!elevDragState) {
+      // Update cursor hint on hover
+      const handleRad = 14 / elevTransform.scale;
+      const excls = getSurfaceExclusions(state.activeSurface);
+      let cursor = 'default';
+      for (const ex of excls) {
+        if (Math.hypot(pos.x - ex.x, pos.y - (ex.y + ex.h)) <= handleRad || Math.hypot(pos.x - (ex.x + ex.w), pos.y - ex.y) <= handleRad) {
+          cursor = 'nwse-resize'; break;
+        }
+        if (Math.hypot(pos.x - (ex.x + ex.w), pos.y - (ex.y + ex.h)) <= handleRad || Math.hypot(pos.x - ex.x, pos.y - ex.y) <= handleRad) {
+          cursor = 'nesw-resize'; break;
+        }
+        if (pos.x >= ex.x && pos.x <= ex.x + ex.w && pos.y >= ex.y && pos.y <= ex.y + ex.h) {
+          cursor = 'move'; break;
+        }
+      }
+      canvas.style.cursor = cursor;
+      return;
+    }
+
+    const ex = state.exclusions.find(item => item.id === elevDragState.id);
+    if (!ex) return;
+
+    const snap = 10;
+    const dx = Math.round((pos.x - elevDragState.startX) / snap) * snap;
+    const dy = Math.round((pos.y - elevDragState.startY) / snap) * snap;
+    const maxW = elevTransform.surfW;
+    const maxH = elevTransform.surfH;
+
+    if (elevDragState.mode === 'move') {
+      ex.x = Math.max(0, Math.min(maxW - ex.w, elevDragState.origX + dx));
+      ex.y = Math.max(0, Math.min(maxH - ex.h, elevDragState.origY + dy));
+    } else if (elevDragState.mode === 'ne') {
+      ex.w = Math.max(50, Math.min(maxW - ex.x, elevDragState.origW + dx));
+      ex.h = Math.max(50, Math.min(maxH - ex.y, elevDragState.origH + dy));
+    } else if (elevDragState.mode === 'se') {
+      const newY = Math.max(0, Math.min(elevDragState.origY + elevDragState.origH - 50, elevDragState.origY + dy));
+      ex.h = (elevDragState.origY + elevDragState.origH) - newY;
+      ex.y = newY;
+      ex.w = Math.max(50, Math.min(maxW - ex.x, elevDragState.origW + dx));
+    } else if (elevDragState.mode === 'nw') {
+      const newX = Math.max(0, Math.min(elevDragState.origX + elevDragState.origW - 50, elevDragState.origX + dx));
+      ex.w = (elevDragState.origX + elevDragState.origW) - newX;
+      ex.x = newX;
+      ex.h = Math.max(50, Math.min(maxH - ex.y, elevDragState.origH + dy));
+    } else if (elevDragState.mode === 'sw') {
+      const newX = Math.max(0, Math.min(elevDragState.origX + elevDragState.origW - 50, elevDragState.origX + dx));
+      ex.w = (elevDragState.origX + elevDragState.origW) - newX;
+      ex.x = newX;
+      const newY = Math.max(0, Math.min(elevDragState.origY + elevDragState.origH - 50, elevDragState.origY + dy));
+      ex.h = (elevDragState.origY + elevDragState.origH) - newY;
+      ex.y = newY;
+    }
+
+    renderExclusionsPanel();
+    renderSurfaceList();
+    render2DElevation();
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (elevDragState) {
+      elevDragState = null;
+      refreshActiveViews();
+    }
+  });
+}
+
+function render2DElevation() {
+  const canvas = document.getElementById('canvas-2d');
+  const parent = canvas.parentElement;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = parent.clientWidth * dpr;
+  canvas.height = parent.clientHeight * dpr;
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const cw = parent.clientWidth;
+  const ch = parent.clientHeight;
+  ctx.clearRect(0, 0, cw, ch);
+
+  const surfKey = state.activeSurface;
+  const meta = getSurfaceMeta(surfKey);
+  const cfg = ensureSurfaceConfig(surfKey);
+  const layout = computeSurfaceTiles(surfKey);
+  const { surfW, surfH, tiles, holes, exclusions } = layout;
+
+  const padL = 75, padR = 55, padT = 55, padB = 65;
+  const availW = Math.max(100, cw - padL - padR);
+  const availH = Math.max(100, ch - padT - padB);
+  const scale = Math.min(availW / surfW, availH / surfH);
+
+  const drawW = surfW * scale;
+  const drawH = surfH * scale;
+  const ox = padL + (availW - drawW) / 2;
+  const oy = padT + (availH - drawH) / 2;
+
+  elevTransform = { scale, ox, oy, surfW, surfH };
+
+  // Grout background
+  ctx.fillStyle = cfg.groutColor;
+  ctx.fillRect(ox, oy, drawW, drawH);
+
+  // Render Exclusion Zone Substrates underneath
+  exclusions.forEach(ex => {
+    const fin = EXCLUSION_FINISHES.find(f => f.id === ex.finish) || EXCLUSION_FINISHES[0];
+    const exX = ox + ex.x * scale;
+    const exY = oy + (surfH - ex.y - ex.h) * scale;
+    const exW = ex.w * scale;
+    const exH = ex.h * scale;
+    ctx.fillStyle = fin.color;
+    ctx.fillRect(exX, exY, exW, exH);
+  });
+
+  const patCanvas = cfg.customImage || getMaterialPatternCanvas(cfg.materialId, cfg.customColor);
+
+  // Draw tiles
+  tiles.forEach((t) => {
+    const px = ox + t.x * scale;
+    const py = oy + (surfH - t.y - t.h) * scale;
+    const pw = t.w * scale;
+    const ph = t.h * scale;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw, ph);
+    ctx.clip();
+
+    ctx.drawImage(patCanvas, px, py, pw, ph);
+
+    if (state.highlightNarrowCuts && t.isNarrow) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+      ctx.fillRect(px, py, pw, ph);
+    } else if (t.isCut) {
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.14)';
+      ctx.fillRect(px, py, pw, ph);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = (state.highlightNarrowCuts && t.isNarrow) ? '#ef4444' : 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = (state.highlightNarrowCuts && t.isNarrow) ? 1.5 : 0.8;
+    ctx.strokeRect(px, py, pw, ph);
+
+    if (pw > 38 && ph > 22) {
+      ctx.fillStyle = (state.highlightNarrowCuts && t.isNarrow) ? '#fee2e2' : 'rgba(15, 23, 42, 0.85)';
+      if (cfg.materialId === 'graphite_dark' || cfg.materialId === 'navy_deep') ctx.fillStyle = '#f8fafc';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(t.w)}×${Math.round(t.h)}`, px + pw / 2, py + ph / 2);
+    }
+  });
+
+  // Draw Interactive Exclusion Zones ("БЕЗ ПЛИТКИ") with Hatching, Labels & Drag Handles
+  exclusions.forEach(ex => {
+    const exX = ox + ex.x * scale;
+    const exY = oy + (surfH - ex.y - ex.h) * scale;
+    const exW = ex.w * scale;
+    const exH = ex.h * scale;
+    const isSel = state.selectedExclusionId === ex.id;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(exX, exY, exW, exH);
+    ctx.clip();
+
+    ctx.fillStyle = isSel ? 'rgba(245, 158, 11, 0.25)' : 'rgba(245, 158, 11, 0.16)';
+    ctx.fillRect(exX, exY, exW, exH);
+
+    // Diagonal CAD hatching
+    ctx.strokeStyle = isSel ? 'rgba(251, 191, 36, 0.5)' : 'rgba(251, 191, 36, 0.32)';
+    ctx.lineWidth = 1.2;
+    for (let d = -exH; d < exW + exH; d += 14) {
+      ctx.beginPath();
+      ctx.moveTo(exX + d, exY);
+      ctx.lineTo(exX + d - exH, exY + exH);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Dashed perimeter border
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = isSel ? '#fbbf24' : '#f59e0b';
+    ctx.lineWidth = isSel ? 2.5 : 1.8;
+    ctx.strokeRect(exX, exY, exW, exH);
+    ctx.restore();
+
+    // Label inside exclusion zone
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`БЕЗ ПЛИТКИ: ${ex.name}`, exX + exW / 2, exY + exH / 2 - 8);
+    ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(`${Math.round(ex.w)}×${Math.round(ex.h)} мм (X:${Math.round(ex.x)} Y:${Math.round(ex.y)})`, exX + exW / 2, exY + exH / 2 + 8);
+
+    // Draw 4 corner resize handles
+    const corners = [
+      [exX, exY],
+      [exX + exW, exY],
+      [exX, exY + exH],
+      [exX + exW, exY + exH]
+    ];
+    corners.forEach(([cx, cy]) => {
+      ctx.fillStyle = isSel ? '#f59e0b' : '#1e293b';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(cx - 4.5, cy - 4.5, 9, 9);
+      ctx.fill();
+      ctx.stroke();
+    });
+  });
+
+  // Draw Niche & Opening Cutouts on Wall Elevation
+  holes.forEach(h => {
+    const hx = ox + h.x * scale;
+    const hy = oy + (surfH - h.y - h.h) * scale;
+    const hw = h.w * scale;
+    const hh = h.h * scale;
+
+    ctx.fillStyle = h.kind === 'niche' ? 'rgba(67, 56, 202, 0.88)' : 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(hx, hy, hw, hh);
+    ctx.strokeStyle = h.kind === 'niche' ? '#818cf8' : '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx, hy, hw, hh);
+
+    ctx.fillStyle = '#e0e7ff';
+    ctx.font = '600 11px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${h.label}`, hx + hw / 2, hy + hh / 2 - 8);
+    ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.fillText(`${h.w}×${h.h} мм`, hx + hw / 2, hy + hh / 2 + 8);
+  });
+
+  // Draw Protruding Boxes attached to this wall
+  if (meta.category === 'wall') {
+    state.boxes.filter(b => b.wallIndex === meta.wallIndex).forEach(b => {
+      const bx = ox + b.offsetLeft * scale;
+      const by = oy + (surfH - b.offsetBottom - b.h) * scale;
+      const bw = b.w * scale;
+      const bh = b.h * scale;
+
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#cffafe';
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${b.name} (${b.w}×${b.h})`, bx + bw / 2, by + 18);
+      ctx.restore();
+    });
+  }
+
+  // Blueprint overlay
+  if (state.blueprint.imageObj && state.blueprint.targetSurface === surfKey) {
+    ctx.save();
+    ctx.globalAlpha = state.blueprint.opacity;
+    const bw = drawW * (state.blueprint.scaleX / 100);
+    const bh = drawH * (state.blueprint.scaleY / 100);
+    ctx.drawImage(state.blueprint.imageObj, ox + (drawW - bw) / 2, oy + (drawH - bh) / 2, bw, bh);
+    ctx.restore();
+  }
+
+  // Center Axis Crosshairs
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(ox + drawW / 2, oy - 10); ctx.lineTo(ox + drawW / 2, oy + drawH + 10);
+  ctx.moveTo(ox - 10, oy + drawH / 2); ctx.lineTo(ox + drawW + 10, oy + drawH / 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Outer Wall Border
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(ox, oy, drawW, drawH);
+
+  // Dimension Lines
+  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.lineWidth = 1;
+
+  const dimY = oy + drawH + 24;
+  ctx.beginPath();
+  ctx.moveTo(ox, dimY - 5); ctx.lineTo(ox, dimY + 5);
+  ctx.moveTo(ox + drawW, dimY - 5); ctx.lineTo(ox + drawW, dimY + 5);
+  ctx.moveTo(ox, dimY); ctx.lineTo(ox + drawW, dimY);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`${surfW} мм`, ox + drawW / 2, dimY - 4);
+
+  const dimX = ox - 24;
+  ctx.beginPath();
+  ctx.moveTo(dimX - 5, oy); ctx.lineTo(dimX + 5, oy);
+  ctx.moveTo(dimX - 5, oy + drawH); ctx.lineTo(dimX + 5, oy + drawH);
+  ctx.moveTo(dimX, oy); ctx.lineTo(dimX, oy + drawH);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(dimX - 6, oy + drawH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`${surfH} мм`, 0, 0);
+  ctx.restore();
+
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = '600 13px Inter, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`РАЗВЕРТКА: ${meta.label.toUpperCase()}`, ox, oy - 30);
+}
+
+/**
+ * ============================================================================
+ * ESTIMATE & MATERIAL CALCULATION VIEW ("СМЕТА")
+ * ============================================================================
+ */
+function renderEstimateView() {
+  const allSurfaces = getAllTileableSurfaces();
+
+  let totalGrossArea = 0;
+  let totalExcludedArea = 0;
+  let totalNetArea = 0;
+  let totalWhole = 0;
+  let totalCut = 0;
+  let totalRecommended = 0;
+  let totalGroutKg = 0;
+  let totalGlueKg = 0;
+
+  const tbody = document.getElementById('estimate-table-body');
+  tbody.innerHTML = '';
+
+  const materialGroups = {};
+
+  allSurfaces.forEach((meta) => {
+    const cfg = ensureSurfaceConfig(meta.id);
+    const res = computeSurfaceTiles(meta.id);
+    const matObj = MATERIALS.find(m => m.id === cfg.materialId) || { name: 'Свой цвет' };
+    const matLabel = cfg.customImage ? 'Своя текстура' : (cfg.customColor ? `Цвет ${cfg.customColor}` : matObj.name);
+
+    totalGrossArea += res.grossAreaM2;
+    totalExcludedArea += res.excludedAreaM2;
+    totalNetArea += res.areaM2;
+    totalWhole += res.wholeCount;
+    totalCut += res.cutCount;
+    totalRecommended += res.recommendedTiles;
+
+    const groutKg = res.areaM2 * ((res.tW + res.tH) / (res.tW * res.tH)) * 9 * cfg.groutWidth * 1.6;
+    totalGroutKg += groutKg;
+    totalGlueKg += res.areaM2 * 4.5; // ~4.5 kg/m2 tile adhesive
+
+    const groupKey = `${matLabel} (${cfg.tileW}×${cfg.tileH} мм)`;
+    if (!materialGroups[groupKey]) {
+      materialGroups[groupKey] = { area: 0, net: 0, rec: 0 };
+    }
+    materialGroups[groupKey].area += res.areaM2;
+    materialGroups[groupKey].net += res.netTiles;
+    materialGroups[groupKey].rec += res.recommendedTiles;
+
+    const statusBadge = res.narrowCutsCount > 0
+      ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 text-[11px]">Подрезка ${Math.min(res.minCutW, res.minCutH)} мм</span>`
+      : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px]">Оптимально</span>`;
+
+    const exclCell = res.excludedAreaM2 > 0
+      ? `<span class="text-amber-400">−${res.excludedAreaM2.toFixed(2)} м²</span>`
+      : `<span class="text-slate-600">0.00 м²</span>`;
+
+    const tr = document.createElement('tr');
+    tr.className = 'hover:bg-slate-800/40 transition cursor-pointer';
+    tr.onclick = () => { selectSurface(meta.id); setViewMode('2d'); };
+    tr.innerHTML = `
+      <td class="py-2.5 px-3 font-medium text-slate-200">${meta.label}</td>
+      <td class="py-2.5 px-3 font-mono-num text-slate-300">${cfg.tileW}×${cfg.tileH}</td>
+      <td class="py-2.5 px-3 text-slate-300">${matLabel}</td>
+      <td class="py-2.5 px-3 font-mono-num text-right text-slate-400">${res.grossAreaM2.toFixed(2)} м²</td>
+      <td class="py-2.5 px-3 font-mono-num text-right">${exclCell}</td>
+      <td class="py-2.5 px-3 font-mono-num text-right font-medium text-slate-100">${res.areaM2.toFixed(2)} м²</td>
+      <td class="py-2.5 px-3 font-mono-num text-right text-slate-300"><span class="text-emerald-400">${res.wholeCount}</span> / <span class="text-blue-400">${res.cutCount}</span></td>
+      <td class="py-2.5 px-3 font-mono-num text-right font-semibold text-white">${res.recommendedTiles} шт</td>
+      <td class="py-2.5 px-3 text-center">${statusBadge}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Render Exclusions Table
+  const exclBody = document.getElementById('estimate-exclusions-body');
+  document.getElementById('estimate-excl-total-label').textContent = `Итого исключено: ${totalExcludedArea.toFixed(2)} м²`;
+
+  if (state.exclusions.length === 0) {
+    exclBody.innerHTML = `<tr><td colspan="6" class="py-3 px-3 text-center text-slate-500 italic">Зоны вычета не заданы. Вы можете добавить их во вкладке «Вычеты».</td></tr>`;
+  } else {
+    exclBody.innerHTML = state.exclusions.map(ex => {
+      const surfMeta = getSurfaceMeta(ex.surfaceId);
+      const fin = EXCLUSION_FINISHES.find(f => f.id === ex.finish) || EXCLUSION_FINISHES[0];
+      const areaM2 = (ex.w * ex.h) / 1_000_000;
+      const active = state.applyExclusions && ex.enabled;
+      return `
+        <tr class="hover:bg-slate-800/40 transition cursor-pointer" onclick="selectSurface('${ex.surfaceId}'); state.selectedExclusionId='${ex.id}'; setViewMode('2d');">
+          <td class="py-2 px-3 font-medium text-amber-200">${ex.name}</td>
+          <td class="py-2 px-3 text-slate-300">${surfMeta ? surfMeta.label : ex.surfaceId}</td>
+          <td class="py-2 px-3 text-slate-400">${fin.name}</td>
+          <td class="py-2 px-3 font-mono-num text-right text-slate-300">${Math.round(ex.w)}×${Math.round(ex.h)} мм</td>
+          <td class="py-2 px-3 font-mono-num text-right font-semibold ${active ? 'text-amber-400' : 'text-slate-500 line-through'}">−${areaM2.toFixed(2)} м²</td>
+          <td class="py-2 px-3 text-center">${active ? '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px]">Учтено</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px]">Отключено</span>'}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('estimate-cards').innerHTML = `
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+      <span class="text-[11px] text-slate-400 block">Общая S поверхностей</span>
+      <span class="text-lg font-bold font-mono-num text-slate-300 mt-1 block">${totalGrossArea.toFixed(2)} м²</span>
+    </div>
+    <div class="bg-slate-900 border border-amber-500/30 rounded-2xl p-3.5">
+      <span class="text-[11px] text-amber-400 block">Площадь вычетов (без плитки)</span>
+      <span class="text-lg font-bold font-mono-num text-amber-300 mt-1 block">−${totalExcludedArea.toFixed(2)} м²</span>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+      <span class="text-[11px] text-slate-400 block">Чистая площадь укладки</span>
+      <span class="text-lg font-bold font-mono-num text-white mt-1 block">${totalNetArea.toFixed(2)} м²</span>
+    </div>
+    <div class="bg-slate-900 border border-blue-500/30 rounded-2xl p-3.5">
+      <span class="text-[11px] text-blue-400 block">Плиток с запасом (+10%)</span>
+      <span class="text-lg font-bold font-mono-num text-blue-300 mt-1 block">${totalRecommended} шт</span>
+    </div>
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5">
+      <span class="text-[11px] text-slate-400 block">Клей / Затирка (ориентир.)</span>
+      <span class="text-lg font-bold font-mono-num text-emerald-400 mt-1 block">${Math.ceil(totalGlueKg)} / ${Math.max(1, totalGroutKg).toFixed(1)} кг</span>
+    </div>
+  `;
+
+  const matSumDiv = document.getElementById('estimate-materials-summary');
+  matSumDiv.innerHTML = Object.entries(materialGroups).map(([name, data]) => `
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/80 px-3.5 py-2.5 rounded-xl">
+      <span class="font-medium text-slate-200">${name}</span>
+      <div class="flex items-center gap-4 font-mono-num">
+        <span class="text-slate-400">Чистая площадь: <strong class="text-slate-200">${data.area.toFixed(2)} м²</strong></span>
+        <span class="text-slate-400">К закупке (+10%): <strong class="text-blue-400">${data.rec} шт (${(data.area * 1.1).toFixed(2)} м²)</strong></span>
+      </div>
+    </div>
+  `).join('');
+}
+
+/**
+ * ============================================================================
+ * UI CONTROLS & POLYGON / STRUCTURE / EXCLUSION EDITORS
+ * ============================================================================
+ */
+function setViewMode(mode) {
+  state.viewMode = mode;
+  ['3d', 'plan', '2d', 'estimate'].forEach(m => {
+    const btn = document.getElementById(`btn-view-${m}`);
+    const vp = document.getElementById(`viewport-${m}`);
+    if (m === mode) {
+      btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-blue-600 text-white shadow';
+      vp.classList.remove('hidden');
+    } else {
+      btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-400 hover:text-white';
+      vp.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('camera-presets-bar').style.display = mode === '3d' ? 'flex' : 'none';
+  document.getElementById('plan-controls-bar').style.display = mode === 'plan' ? 'flex' : 'none';
+  document.getElementById('elev-controls-bar').style.display = mode === '2d' ? 'flex' : 'none';
+
+  if (mode === 'plan') render2DTopPlan();
+  if (mode === '2d') render2DElevation();
+  if (mode === 'estimate') renderEstimateView();
+  if (mode === '3d') onWindowResize();
+}
+
+function setLeftTab(tab) {
+  ['geometry', 'structures', 'exclusions', 'fixtures', 'blueprint'].forEach(t => {
+    const btn = document.getElementById(`ltab-${t}`);
+    const panel = document.getElementById(`lpanel-${t}`);
+    if (t === tab) {
+      btn.className = 'py-2.5 px-1 border-b-2 border-blue-500 text-blue-400 flex flex-col items-center justify-center gap-0.5 relative';
+      panel.classList.remove('hidden');
+    } else {
+      btn.className = 'py-2.5 px-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex flex-col items-center justify-center gap-0.5 relative';
+      panel.classList.add('hidden');
+    }
+  });
+}
+
+function setPlanSnap(val) {
+  state.planSnap = val;
+  [10, 50].forEach(s => {
+    const b = document.getElementById(`snap-${s}`);
+    b.className = s === val ? 'px-2 py-0.5 rounded bg-blue-600 text-white font-mono-num' : 'px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono-num';
+  });
+}
+
+function selectSurface(surfKey) {
+  const all = getAllTileableSurfaces();
+  if (!all.some(s => s.id === surfKey)) {
+    surfKey = all[0].id;
+  }
+  state.activeSurface = surfKey;
+  syncSurfaceSelectors();
+  syncRightPanelUI();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function refreshActiveViews() {
+  rebuild3DScene();
+  if (state.viewMode === 'plan') render2DTopPlan();
+  if (state.viewMode === '2d') render2DElevation();
+  if (state.viewMode === 'estimate') renderEstimateView();
+}
+
+function updateRoomAreaBadge() {
+  document.getElementById('room-area-badge').textContent = `${getPolygonAreaM2().toFixed(2)} м²`;
+}
+
+function updateCeilingHeight(val) {
+  const h = Math.max(2000, Math.min(4000, Number(val) || 2700));
+  state.room.height = h;
+  document.getElementById('inp-room-height').value = h;
+  document.getElementById('num-room-height').value = h;
+  document.getElementById('val-room-height').textContent = `${h} мм`;
+  syncSurfaceSelectors();
+  syncRightPanelUI();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function applyGeometryPreset(presetKey) {
+  if (presetKey === 'rect') {
+    state.room.vertices = [
+      { x: 0, z: 0 },
+      { x: 2200, z: 0 },
+      { x: 2200, z: 1800 },
+      { x: 0, z: 1800 }
+    ];
+    state.niches = [{
+      id: 'niche_1', name: 'Ниша над ванной', wallIndex: 0, offsetLeft: 550, offsetBottom: 950, w: 600, h: 850, depth: 140, shelves: 2, shelfType: 'glass'
+    }];
+    state.boxes = [{
+      id: 'box_inst_1', type: 'installation', name: 'Короб инсталляции', wallIndex: 0, offsetLeft: 1650, offsetBottom: 0, w: 550, h: 1200, depth: 200
+    }];
+    state.openings = [{
+      id: 'open_door_1', type: 'door', name: 'Дверной проем', wallIndex: 2, offsetLeft: 1100, offsetBottom: 0, w: 800, h: 2050
+    }];
+    state.fixtures.bathtub = { id: 'bathtub', name: 'Ванна акриловая', enabled: true, x: 0, z: 0, w: 1650, d: 700, h: 580, rotation: 0 };
+    state.fixtures.toilet  = { id: 'toilet', name: 'Унитаз подвесной', enabled: true, x: 1750, z: 200, w: 360, d: 530, h: 410, rotation: 0 };
+    state.fixtures.vanity  = { id: 'vanity', name: 'Тумба с раковиной', enabled: true, x: 1740, z: 950, w: 460, d: 800, h: 850, rotation: 0 };
+  } else if (presetKey === 'l_shaft') {
+    state.room.vertices = [
+      { x: 0, z: 0 },
+      { x: 2400, z: 0 },
+      { x: 2400, z: 1800 },
+      { x: 1700, z: 1800 },
+      { x: 1700, z: 2300 },
+      { x: 0, z: 2300 }
+    ];
+    state.niches = [{
+      id: 'niche_1', name: 'Ниша над ванной с полками', wallIndex: 0, offsetLeft: 550, offsetBottom: 950, w: 600, h: 900, depth: 140, shelves: 2, shelfType: 'glass'
+    }];
+    state.boxes = [{
+      id: 'box_inst_1', type: 'installation', name: 'Короб инсталляции', wallIndex: 0, offsetLeft: 1750, offsetBottom: 0, w: 650, h: 1200, depth: 200
+    }];
+    state.openings = [{
+      id: 'open_door_1', type: 'door', name: 'Дверной проем', wallIndex: 4, offsetLeft: 450, offsetBottom: 0, w: 800, h: 2050
+    }];
+    state.fixtures.bathtub = { id: 'bathtub', name: 'Ванна акриловая', enabled: true, x: 0, z: 0, w: 1700, d: 700, h: 580, rotation: 0 };
+    state.fixtures.toilet  = { id: 'toilet', name: 'Унитаз подвесной', enabled: true, x: 1900, z: 200, w: 360, d: 530, h: 410, rotation: 0 };
+    state.fixtures.vanity  = { id: 'vanity', name: 'Тумба с раковиной', enabled: true, x: 1940, z: 950, w: 460, d: 800, h: 850, rotation: 0 };
+  } else if (presetKey === 'washer_niche') {
+    state.room.vertices = [
+      { x: 0, z: 0 },
+      { x: 2600, z: 0 },
+      { x: 2600, z: 2100 },
+      { x: 700, z: 2100 },
+      { x: 700, z: 1450 },
+      { x: 0, z: 1450 }
+    ];
+    state.niches = [{
+      id: 'niche_1', name: 'Ниша в душевой/ванной', wallIndex: 0, offsetLeft: 600, offsetBottom: 1000, w: 500, h: 800, depth: 120, shelves: 2, shelfType: 'tile'
+    }];
+    state.boxes = [{
+      id: 'box_inst_1', type: 'installation', name: 'Инсталляция с полкой', wallIndex: 1, offsetLeft: 1350, offsetBottom: 0, w: 700, h: 1150, depth: 200
+    }];
+    state.openings = [{
+      id: 'open_door_1', type: 'door', name: 'Дверь в ванную', wallIndex: 2, offsetLeft: 550, offsetBottom: 0, w: 800, h: 2050
+    }];
+    state.fixtures.bathtub = { id: 'bathtub', name: 'Ванна 1700×750', enabled: true, x: 0, z: 0, w: 1700, d: 750, h: 580, rotation: 0 };
+    state.fixtures.toilet  = { id: 'toilet', name: 'Унитаз подвесной', enabled: true, x: 1900, z: 1500, w: 530, d: 360, h: 410, rotation: 0 };
+    state.fixtures.vanity  = { id: 'vanity', name: 'Тумба с раковиной', enabled: true, x: 1800, z: 0, w: 800, d: 480, h: 850, rotation: 0 };
+  } else if (presetKey === 'angled_5') {
+    state.room.vertices = [
+      { x: 0, z: 0 },
+      { x: 2500, z: 0 },
+      { x: 2500, z: 1500 },
+      { x: 1700, z: 2300 },
+      { x: 0, z: 2300 }
+    ];
+    state.niches = [{
+      id: 'niche_1', name: 'Ниша на скошенной стене', wallIndex: 2, offsetLeft: 300, offsetBottom: 1000, w: 500, h: 750, depth: 120, shelves: 1, shelfType: 'glass'
+    }];
+    state.boxes = [];
+    state.openings = [{
+      id: 'open_door_1', type: 'door', name: 'Дверной проем', wallIndex: 3, offsetLeft: 450, offsetBottom: 0, w: 800, h: 2050
+    }];
+    state.fixtures.bathtub = { id: 'bathtub', name: 'Ванна 1700×750', enabled: true, x: 0, z: 0, w: 1700, d: 750, h: 580, rotation: 0 };
+    state.fixtures.toilet  = { id: 'toilet', name: 'Унитаз', enabled: true, x: 2050, z: 300, w: 450, d: 360, h: 410, rotation: 0 };
+    state.fixtures.vanity  = { id: 'vanity', name: 'Раковина', enabled: true, x: 0, z: 1000, w: 460, d: 800, h: 850, rotation: 0 };
+  }
+
+  ensureClockwisePolygon(state.room.vertices);
+  state.activeSurface = 'wall_0';
+  updateAllPanels();
+  setCameraPreset('iso');
+  showToast('Применена геометрия помещения');
+}
+
+function addPolygonVertex() {
+  const verts = state.room.vertices;
+  const last = verts[verts.length - 1];
+  const first = verts[0];
+  const midX = Math.round(((last.x + first.x) / 2 + 250) / 50) * 50;
+  const midZ = Math.round(((last.z + first.z) / 2 + 250) / 50) * 50;
+  verts.push({ x: midX, z: midZ });
+  ensureClockwisePolygon(verts);
+  updateAllPanels();
+  showToast('Добавлен новый угол стены');
+}
+
+function removePolygonVertex(idx) {
+  if (state.room.vertices.length <= 3) {
+    showToast('Помещение должно иметь минимум 3 угла');
+    return;
+  }
+  state.room.vertices.splice(idx, 1);
+  // Clamp wallIndex references
+  const maxWall = state.room.vertices.length - 1;
+  state.niches.forEach(n => n.wallIndex = Math.min(n.wallIndex, maxWall));
+  state.boxes.forEach(b => b.wallIndex = Math.min(b.wallIndex, maxWall));
+  state.openings.forEach(o => o.wallIndex = Math.min(o.wallIndex, maxWall));
+  updateAllPanels();
+}
+
+function updateVertexCoord(idx, axis, val) {
+  state.room.vertices[idx][axis] = Number(val) || 0;
+  ensureClockwisePolygon(state.room.vertices);
+  updateAllPanels();
+}
+
+function renderVerticesList() {
+  const container = document.getElementById('vertices-list');
+  container.innerHTML = state.room.vertices.map((v, idx) => `
+    <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 px-2 py-1.5 rounded-lg text-[11px]">
+      <span class="font-mono-num font-semibold text-blue-400 w-6">P${idx + 1}</span>
+      <span class="text-slate-500">X:</span>
+      <input type="number" step="50" value="${v.x}" onchange="updateVertexCoord(${idx}, 'x', this.value)" class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono-num text-slate-200">
+      <span class="text-slate-500">Z:</span>
+      <input type="number" step="50" value="${v.z}" onchange="updateVertexCoord(${idx}, 'z', this.value)" class="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 font-mono-num text-slate-200">
+      <button onclick="removePolygonVertex(${idx})" title="Удалить угол" class="ml-auto text-slate-500 hover:text-red-400 p-0.5">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  `).join('');
+  lucide.createIcons();
+}
+
+/**
+ * ============================================================================
+ * NICHES, PROTRUDING BOXES & OPENINGS CRUD
+ * ============================================================================
+ */
+function addRecessedNiche() {
+  const walls = getWallSegments();
+  const wallIdx = state.activeSurface.startsWith('wall_') ? Number(state.activeSurface.split('_')[1]) : 0;
+  const w = walls[wallIdx] || walls[0];
+  const id = `niche_${Date.now()}`;
+  state.niches.push({
+    id,
+    name: `Ниша №${state.niches.length + 1}`,
+    wallIndex: w.index,
+    offsetLeft: Math.max(100, Math.round(w.len / 2 - 250)),
+    offsetBottom: 1000,
+    w: 500,
+    h: 800,
+    depth: 130,
+    shelves: 2,
+    shelfType: 'glass'
+  });
+  updateAllPanels();
+  showToast('Добавлена углубленная ниша в стене');
+}
+
+function addProtrudingBox(type = 'installation') {
+  const walls = getWallSegments();
+  const wallIdx = state.activeSurface.startsWith('wall_') ? Number(state.activeSurface.split('_')[1]) : 0;
+  const w = walls[wallIdx] || walls[0];
+  const id = `box_${Date.now()}`;
+  const isScreen = type === 'tub_screen';
+  state.boxes.push({
+    id,
+    type,
+    name: isScreen ? 'Экран под ванну' : `Короб инсталляции №${state.boxes.length + 1}`,
+    wallIndex: w.index,
+    offsetLeft: 0,
+    offsetBottom: 0,
+    w: isScreen ? Math.min(1700, w.len) : Math.min(650, w.len),
+    h: isScreen ? 560 : 1200,
+    depth: isScreen ? 700 : 200
+  });
+  updateAllPanels();
+  showToast(isScreen ? 'Добавлен экран под ванну' : 'Добавлен короб инсталляции');
+}
+
+function addWallOpening() {
+  const walls = getWallSegments();
+  const wallIdx = state.activeSurface.startsWith('wall_') ? Number(state.activeSurface.split('_')[1]) : 0;
+  const w = walls[wallIdx] || walls[0];
+  const id = `open_${Date.now()}`;
+  state.openings.push({
+    id,
+    type: 'door',
+    name: `Проем №${state.openings.length + 1}`,
+    wallIndex: w.index,
+    offsetLeft: Math.max(100, Math.round(w.len / 2 - 400)),
+    offsetBottom: 0,
+    w: Math.min(800, w.len - 100),
+    h: 2050
+  });
+  updateAllPanels();
+  showToast('Добавлен дверной/оконный проем');
+}
+
+function updateStructureItem(collection, id, prop, val) {
+  const item = state[collection].find(i => i.id === id);
+  if (!item) return;
+  if (prop === 'name' || prop === 'shelfType') {
+    item[prop] = val;
+  } else {
+    item[prop] = Number(val) || 0;
+  }
+  updateAllPanels();
+}
+
+function removeStructureItem(collection, id) {
+  state[collection] = state[collection].filter(i => i.id !== id);
+  if (state.activeSurface.startsWith(id)) {
+    state.activeSurface = 'wall_0';
+  }
+  updateAllPanels();
+}
+
+function renderStructuresPanels() {
+  const walls = getWallSegments();
+  const wallOptions = (selIdx) => walls.map(w => `<option value="${w.index}" ${w.index === selIdx ? 'selected' : ''}>Стена ${w.index + 1} (${w.len} мм)</option>`).join('');
+
+  // 1. Niches
+  const nichesEl = document.getElementById('niches-list');
+  nichesEl.innerHTML = state.niches.length === 0
+    ? `<p class="text-[11px] text-slate-500 italic">Ниш пока нет.</p>`
+    : state.niches.map(n => `
+      <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-2.5 space-y-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <input type="text" value="${n.name}" onchange="updateStructureItem('niches', '${n.id}', 'name', this.value)" class="bg-transparent font-semibold text-indigo-300 focus:outline-none w-full">
+          <button onclick="selectSurface('${n.id}_back')" class="text-[10px] text-blue-400 hover:underline shrink-0">Плитка</button>
+          <button onclick="removeStructureItem('niches', '${n.id}')" class="text-slate-400 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="col-span-2">
+            <span class="text-slate-400 block">Стена</span>
+            <select onchange="updateStructureItem('niches', '${n.id}', 'wallIndex', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 mt-0.5">${wallOptions(n.wallIndex)}</select>
+          </div>
+          <div><span class="text-slate-400 block">Слева (мм)</span><input type="number" step="50" value="${n.offsetLeft}" onchange="updateStructureItem('niches', '${n.id}', 'offsetLeft', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">От пола (мм)</span><input type="number" step="50" value="${n.offsetBottom}" onchange="updateStructureItem('niches', '${n.id}', 'offsetBottom', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Ширина (мм)</span><input type="number" step="50" value="${n.w}" onchange="updateStructureItem('niches', '${n.id}', 'w', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Высота (мм)</span><input type="number" step="50" value="${n.h}" onchange="updateStructureItem('niches', '${n.id}', 'h', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Глубина (мм)</span><input type="number" step="10" value="${n.depth}" onchange="updateStructureItem('niches', '${n.id}', 'depth', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Полок (шт)</span><input type="number" min="0" max="5" value="${n.shelves}" onchange="updateStructureItem('niches', '${n.id}', 'shelves', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+        </div>
+      </div>
+    `).join('');
+
+  // 2. Protruding Boxes / Installations
+  const boxesEl = document.getElementById('boxes-list');
+  boxesEl.innerHTML = state.boxes.length === 0
+    ? `<p class="text-[11px] text-slate-500 italic">Коробов и экранов пока нет.</p>`
+    : state.boxes.map(b => `
+      <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-2.5 space-y-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <input type="text" value="${b.name}" onchange="updateStructureItem('boxes', '${b.id}', 'name', this.value)" class="bg-transparent font-semibold text-blue-300 focus:outline-none w-full">
+          <button onclick="selectSurface('${b.id}_front')" class="text-[10px] text-blue-400 hover:underline shrink-0">Плитка</button>
+          <button onclick="removeStructureItem('boxes', '${b.id}')" class="text-slate-400 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="col-span-2">
+            <span class="text-slate-400 block">Стена</span>
+            <select onchange="updateStructureItem('boxes', '${b.id}', 'wallIndex', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 mt-0.5">${wallOptions(b.wallIndex)}</select>
+          </div>
+          <div><span class="text-slate-400 block">Слева (мм)</span><input type="number" step="50" value="${b.offsetLeft}" onchange="updateStructureItem('boxes', '${b.id}', 'offsetLeft', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">От пола (мм)</span><input type="number" step="50" value="${b.offsetBottom}" onchange="updateStructureItem('boxes', '${b.id}', 'offsetBottom', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Ширина (мм)</span><input type="number" step="50" value="${b.w}" onchange="updateStructureItem('boxes', '${b.id}', 'w', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Высота (мм)</span><input type="number" step="50" value="${b.h}" onchange="updateStructureItem('boxes', '${b.id}', 'h', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div class="col-span-2"><span class="text-slate-400 block">Выступ / Глубина (мм)</span><input type="number" step="10" value="${b.depth}" onchange="updateStructureItem('boxes', '${b.id}', 'depth', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+        </div>
+      </div>
+    `).join('');
+
+  // 3. Openings
+  const openEl = document.getElementById('openings-list');
+  openEl.innerHTML = state.openings.length === 0
+    ? `<p class="text-[11px] text-slate-500 italic">Проемов пока нет.</p>`
+    : state.openings.map(o => `
+      <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-2.5 space-y-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2">
+          <input type="text" value="${o.name}" onchange="updateStructureItem('openings', '${o.id}', 'name', this.value)" class="bg-transparent font-semibold text-slate-200 focus:outline-none w-full">
+          <button onclick="removeStructureItem('openings', '${o.id}')" class="text-slate-400 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="col-span-2">
+            <span class="text-slate-400 block">Стена</span>
+            <select onchange="updateStructureItem('openings', '${o.id}', 'wallIndex', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 mt-0.5">${wallOptions(o.wallIndex)}</select>
+          </div>
+          <div><span class="text-slate-400 block">Слева (мм)</span><input type="number" step="50" value="${o.offsetLeft}" onchange="updateStructureItem('openings', '${o.id}', 'offsetLeft', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">От пола (мм)</span><input type="number" step="50" value="${o.offsetBottom}" onchange="updateStructureItem('openings', '${o.id}', 'offsetBottom', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Ширина (мм)</span><input type="number" step="50" value="${o.w}" onchange="updateStructureItem('openings', '${o.id}', 'w', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+          <div><span class="text-slate-400 block">Высота (мм)</span><input type="number" step="50" value="${o.h}" onchange="updateStructureItem('openings', '${o.id}', 'h', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num"></div>
+        </div>
+      </div>
+    `).join('');
+
+  lucide.createIcons();
+}
+
+/**
+ * ============================================================================
+ * EXCLUSION ZONES CRUD & BATHTUB AUTO-GENERATION
+ * ============================================================================
+ */
+function toggleStrictExclusions(enabled) {
+  state.applyExclusions = enabled;
+  renderExclusionsPanel();
+  renderSurfaceList();
+  refreshActiveViews();
+  showToast(enabled ? 'Зоны вычета активированы' : 'Вычеты временно отключены');
+}
+
+function addExclusionZone(presetType = 'custom', targetSurf = null) {
+  const surfId = targetSurf || state.activeSurface || 'wall_0';
+  const meta = getSurfaceMeta(surfId);
+  const id = `excl_${Date.now()}`;
+
+  let name = `Зона без плитки №${state.exclusions.length + 1}`;
+  let x = 100, y = 0, w = Math.min(800, meta.w - 100), h = Math.min(1200, meta.h);
+  let finish = 'plaster';
+
+  if (presetType === 'wardrobe') {
+    name = 'Встроенный шкаф';
+    x = 0;
+    y = 0;
+    w = Math.min(900, meta.w);
+    h = Math.min(2200, meta.h);
+    finish = 'cabinet';
+  } else if (surfId === 'floor') {
+    name = 'Зона на полу без плитки';
+    x = 200; y = 200; w = 800; h = 600;
+    finish = 'screed';
+  }
+
+  state.exclusions.push({
+    id, name, surfaceId: surfId,
+    x: Math.max(0, x), y: Math.max(0, y),
+    w: Math.max(100, w), h: Math.max(100, h),
+    finish, enabled: true
+  });
+  state.selectedExclusionId = id;
+  selectSurface(surfId);
+  renderExclusionsPanel();
+  showToast(`Добавлена зона вычета: ${name}`);
+}
+
+function addExclusionOnCurrentSurface() {
+  addExclusionZone('custom', state.activeSurface);
+  setLeftTab('exclusions');
+}
+
+function autoGenerateBathtubWallExclusions() {
+  const tub = state.fixtures.bathtub;
+  if (!tub || !tub.enabled) {
+    showToast('Ванна не включена во вкладке «Сантехника»');
+    return;
+  }
+
+  const overlap = Math.max(0, Number(document.getElementById('tub-overlap-mm').value) || 30);
+  const exclH = Math.max(100, tub.h - overlap);
+
+  // Remove old auto-generated bathtub wall exclusions
+  state.exclusions = state.exclusions.filter(e => !e.id.startsWith('excl_auto_tub_wall_'));
+
+  const walls = getWallSegments();
+  const tubMinX = tub.x, tubMaxX = tub.x + tub.w;
+  const tubMinZ = tub.z, tubMaxZ = tub.z + tub.d;
+  const tol = 120; // proximity tolerance to wall (mm)
+  let createdCount = 0;
+
+  walls.forEach(w => {
+    // Check axis-aligned or nearly axis-aligned wall segments adjacent to bathtub bounding box
+    if (Math.abs(w.dz) < 30) {
+      // Horizontal wall segment in X/Z
+      const wallZ = (w.p1.z + w.p2.z) / 2;
+      if (Math.abs(wallZ - tubMinZ) <= tol || Math.abs(wallZ - tubMaxZ) <= tol) {
+        const wMinX = Math.min(w.p1.x, w.p2.x);
+        const wMaxX = Math.max(w.p1.x, w.p2.x);
+        const ov0 = Math.max(wMinX, tubMinX);
+        const ov1 = Math.min(wMaxX, tubMaxX);
+        if (ov1 - ov0 > 150) {
+          const offsetLeft = w.dx >= 0 ? (ov0 - w.p1.x) : (w.p1.x - ov1);
+          const id = `excl_auto_tub_wall_${w.index}`;
+          state.exclusions.push({
+            id,
+            name: `За ванной (${w.short})`,
+            surfaceId: w.id,
+            x: Math.max(0, Math.round(offsetLeft)),
+            y: 0,
+            w: Math.round(ov1 - ov0),
+            h: Math.round(exclH),
+            finish: 'plaster',
+            enabled: true
+          });
+          state.selectedExclusionId = id;
+          createdCount++;
+        }
+      }
+    } else if (Math.abs(w.dx) < 30) {
+      // Vertical wall segment in X/Z
+      const wallX = (w.p1.x + w.p2.x) / 2;
+      if (Math.abs(wallX - tubMinX) <= tol || Math.abs(wallX - tubMaxX) <= tol) {
+        const wMinZ = Math.min(w.p1.z, w.p2.z);
+        const wMaxZ = Math.max(w.p1.z, w.p2.z);
+        const ov0 = Math.max(wMinZ, tubMinZ);
+        const ov1 = Math.min(wMaxZ, tubMaxZ);
+        if (ov1 - ov0 > 150) {
+          const offsetLeft = w.dz >= 0 ? (ov0 - w.p1.z) : (w.p1.z - ov1);
+          const id = `excl_auto_tub_wall_${w.index}`;
+          state.exclusions.push({
+            id,
+            name: `За ванной (${w.short})`,
+            surfaceId: w.id,
+            x: Math.max(0, Math.round(offsetLeft)),
+            y: 0,
+            w: Math.round(ov1 - ov0),
+            h: Math.round(exclH),
+            finish: 'plaster',
+            enabled: true
+          });
+          state.selectedExclusionId = id;
+          createdCount++;
+        }
+      }
+    }
+  });
+
+  renderExclusionsPanel();
+  renderSurfaceList();
+  refreshActiveViews();
+  showToast(createdCount > 0
+    ? `Создано зон вычета за ванной: ${createdCount} шт (высота ${exclH} мм)`
+    : 'Ванна не примыкает к стенам (проверьте координаты в «Сантехника»)');
+}
+
+function autoGenerateBathtubFloorExclusion() {
+  const tub = state.fixtures.bathtub;
+  if (!tub || !tub.enabled) {
+    showToast('Ванна не включена во вкладке «Сантехника»');
+    return;
+  }
+  const bounds = getPolygonBounds();
+  state.exclusions = state.exclusions.filter(e => e.id !== 'excl_auto_tub_floor');
+
+  const exX = Math.max(0, Math.round(tub.x - bounds.minX));
+  const exY = Math.max(0, Math.round(bounds.maxZ - (tub.z + tub.d)));
+
+  state.exclusions.push({
+    id: 'excl_auto_tub_floor',
+    name: 'Под ванной (пол)',
+    surfaceId: 'floor',
+    x: exX,
+    y: exY,
+    w: Math.round(tub.w),
+    h: Math.round(tub.d),
+    finish: 'screed',
+    enabled: true
+  });
+  state.selectedExclusionId = 'excl_auto_tub_floor';
+  selectSurface('floor');
+  renderExclusionsPanel();
+  showToast('Добавлен вычет на полу под ванной');
+}
+
+function removeExclusionZone(id) {
+  state.exclusions = state.exclusions.filter(e => e.id !== id);
+  renderExclusionsPanel();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function updateExclusionProp(id, prop, val) {
+  const ex = state.exclusions.find(item => item.id === id);
+  if (!ex) return;
+  if (prop === 'enabled') {
+    ex.enabled = Boolean(val);
+  } else if (prop === 'name' || prop === 'surfaceId' || prop === 'finish') {
+    ex[prop] = val;
+  } else {
+    ex[prop] = Math.max(0, Number(val) || 0);
+  }
+  state.selectedExclusionId = id;
+  if (prop === 'surfaceId') {
+    selectSurface(val);
+  }
+  renderExclusionsPanel();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function renderExclusionsPanel() {
+  const allSurfs = getAllTileableSurfaces();
+  const totalExclArea = state.exclusions
+    .filter(e => state.applyExclusions && e.enabled)
+    .reduce((acc, e) => acc + (e.w * e.h) / 1_000_000, 0);
+
+  document.getElementById('total-exclusion-area-badge').textContent = `−${totalExclArea.toFixed(2)} м²`;
+  document.getElementById('exclusions-badge').textContent = state.exclusions.filter(e => e.enabled).length;
+
+  const container = document.getElementById('exclusions-list');
+  if (state.exclusions.length === 0) {
+    container.innerHTML = `<p class="text-[11px] text-slate-500 italic">Зон вычета пока нет. Нажмите «Авто за ванной» или «Своя зона».</p>`;
+    return;
+  }
+
+  container.innerHTML = state.exclusions.map(ex => {
+    const isSel = state.selectedExclusionId === ex.id;
+    const areaM2 = (ex.w * ex.h) / 1_000_000;
+    const surfOptions = allSurfs.map(s => `<option value="${s.id}" ${s.id === ex.surfaceId ? 'selected' : ''}>${s.label}</option>`).join('');
+    const finOptions = EXCLUSION_FINISHES.map(f => `<option value="${f.id}" ${f.id === ex.finish ? 'selected' : ''}>${f.name}</option>`).join('');
+
+    return `
+      <div onclick="state.selectedExclusionId='${ex.id}'; selectSurface('${ex.surfaceId}');" class="rounded-xl p-2.5 space-y-2 text-[11px] border transition cursor-pointer ${isSel ? 'bg-amber-500/10 border-amber-500/50' : 'bg-slate-800/50 border-slate-800 hover:border-slate-700'}">
+        <div class="flex items-center justify-between gap-1.5">
+          <label class="flex items-center gap-1.5 cursor-pointer flex-1 min-w-0" onclick="event.stopPropagation()">
+            <input type="checkbox" ${ex.enabled ? 'checked' : ''} onchange="updateExclusionProp('${ex.id}', 'enabled', this.checked)" class="rounded bg-slate-950 border-slate-700 text-amber-500">
+            <input type="text" value="${ex.name}" onchange="updateExclusionProp('${ex.id}', 'name', this.value)" class="bg-transparent font-semibold text-slate-100 focus:outline-none w-full truncate">
+          </label>
+          <span class="font-mono-num text-[10px] text-amber-400 shrink-0">−${areaM2.toFixed(2)} м²</span>
+          <button onclick="event.stopPropagation(); removeExclusionZone('${ex.id}')" class="text-slate-400 hover:text-red-400 shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5" onclick="event.stopPropagation()">
+          <div class="col-span-2">
+            <span class="text-slate-400 block">Поверхность</span>
+            <select onchange="updateExclusionProp('${ex.id}', 'surfaceId', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 mt-0.5">${surfOptions}</select>
+          </div>
+          <div>
+            <span class="text-slate-400 block">Позиция X (мм)</span>
+            <input type="number" step="10" value="${Math.round(ex.x)}" onchange="updateExclusionProp('${ex.id}', 'x', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Позиция Y (мм)</span>
+            <input type="number" step="10" value="${Math.round(ex.y)}" onchange="updateExclusionProp('${ex.id}', 'y', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Ширина W (мм)</span>
+            <input type="number" step="10" value="${Math.round(ex.w)}" onchange="updateExclusionProp('${ex.id}', 'w', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Высота H (мм)</span>
+            <input type="number" step="10" value="${Math.round(ex.h)}" onchange="updateExclusionProp('${ex.id}', 'h', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div class="col-span-2">
+            <span class="text-slate-400 block">Вид основания в 3D</span>
+            <select onchange="updateExclusionProp('${ex.id}', 'finish', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-slate-200 mt-0.5">${finOptions}</select>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  lucide.createIcons();
+}
+
+/**
+ * ============================================================================
+ * SURFACE LIST, FIXTURES & RIGHT PANEL SYNC
+ * ============================================================================
+ */
+function syncSurfaceSelectors() {
+  const all = getAllTileableSurfaces();
+  const optionsHtml = all.map(s => `<option value="${s.id}" class="bg-slate-900" ${s.id === state.activeSurface ? 'selected' : ''}>${s.label}</option>`).join('');
+  document.getElementById('active-surface-select').innerHTML = optionsHtml;
+
+  const bpSel = document.getElementById('bp-target-surface');
+  if (bpSel) {
+    bpSel.innerHTML = all.map(s => `<option value="${s.id}" ${s.id === state.blueprint.targetSurface ? 'selected' : ''}>${s.label}</option>`).join('');
+  }
+}
+
+function renderSurfaceList() {
+  const container = document.getElementById('surface-list');
+  const all = getAllTileableSurfaces();
+  container.innerHTML = all.map(s => {
+    const active = state.activeSurface === s.id;
+    const res = computeSurfaceTiles(s.id);
+    const warnDot = res.narrowCutsCount > 0
+      ? `<span class="w-2 h-2 rounded-full bg-red-500 shrink-0" title="Есть узкие подрезки <100мм"></span>`
+      : `<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>`;
+
+    return `
+      <button onclick="selectSurface('${s.id}')" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition border ${active ? 'bg-blue-600/20 border-blue-500 text-white' : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800'}">
+        <div class="flex items-center gap-2 truncate">
+          ${warnDot}
+          <span class="font-medium truncate">${s.label}</span>
+        </div>
+        <span class="font-mono-num text-[10px] text-slate-400 shrink-0">${s.w}×${s.h}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderFixturesPanel() {
+  const container = document.getElementById('fixtures-list');
+  container.innerHTML = ['bathtub', 'toilet', 'vanity'].map(key => {
+    const f = state.fixtures[key];
+    return `
+      <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-2.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" ${f.enabled ? 'checked' : ''} onchange="toggleFixture('${key}', this.checked)" class="rounded bg-slate-950 border-slate-700 text-blue-500">
+            <span class="text-xs font-semibold text-slate-200">${f.name}</span>
+          </label>
+          <span class="text-[11px] font-mono-num text-slate-400">${f.w}×${f.d}</span>
+        </div>
+        ${f.enabled ? `
+        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-700/50 text-[11px]">
+          <div>
+            <span class="text-slate-400 block">Коорд. X (мм)</span>
+            <input type="number" step="50" value="${f.x}" onchange="updateFixtureProp('${key}', 'x', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Коорд. Z (мм)</span>
+            <input type="number" step="50" value="${f.z}" onchange="updateFixtureProp('${key}', 'z', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Размер X (мм)</span>
+            <input type="number" step="50" value="${f.w}" onchange="updateFixtureProp('${key}', 'w', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+          <div>
+            <span class="text-slate-400 block">Размер Z (мм)</span>
+            <input type="number" step="50" value="${f.d}" onchange="updateFixtureProp('${key}', 'd', this.value)" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 font-mono-num text-slate-200 mt-0.5">
+          </div>
+        </div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleFixture(key, enabled) {
+  state.fixtures[key].enabled = enabled;
+  renderFixturesPanel();
+  refreshActiveViews();
+}
+
+function updateFixtureProp(key, prop, val) {
+  state.fixtures[key][prop] = Number(val) || 0;
+  renderFixturesPanel();
+  refreshActiveViews();
+}
+
+function setTileSizePreset(w, h) {
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.tileW = w;
+  cfg.tileH = h;
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function updateActiveSurfaceTile() {
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.tileW = Math.max(20, Number(document.getElementById('tile-w').value) || 600);
+  cfg.tileH = Math.max(20, Number(document.getElementById('tile-h').value) || 600);
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function selectMaterial(matId) {
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.materialId = matId;
+  cfg.customColor = null;
+  cfg.customImage = null;
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function setCustomTileColor(hex) {
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.customColor = hex;
+  cfg.customImage = null;
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function uploadCustomTileTexture(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const cfg = ensureSurfaceConfig(state.activeSurface);
+      cfg.customImage = img;
+      cfg.customColor = null;
+      syncRightPanelUI();
+      refreshActiveViews();
+      showToast('Фото плитки загружено');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function setOrientation(orient) {
+  ensureSurfaceConfig(state.activeSurface).orientation = orient;
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function setPattern(pat) {
+  ensureSurfaceConfig(state.activeSurface).pattern = pat;
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+function updateOffset(axis, val) {
+  const num = Number(val) || 0;
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  if (axis === 'x') {
+    cfg.offsetX = num;
+    document.getElementById('inp-offset-x').value = num;
+    document.getElementById('num-offset-x').value = num;
+    document.getElementById('val-offset-x').textContent = `${num} мм`;
+  } else {
+    cfg.offsetY = num;
+    document.getElementById('inp-offset-y').value = num;
+    document.getElementById('num-offset-y').value = num;
+    document.getElementById('val-offset-y').textContent = `${num} мм`;
+  }
+  updateCutStatusBanner();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function alignSurface(mode) {
+  const surfKey = state.activeSurface;
+  const cfg = ensureSurfaceConfig(surfKey);
+  const layout = computeSurfaceTiles(surfKey);
+  const stepX = layout.tW + cfg.groutWidth;
+  const stepY = layout.tH + cfg.groutWidth;
+
+  if (mode === 'left-bottom') {
+    cfg.offsetX = 0;
+    cfg.offsetY = 0;
+  } else if (mode === 'center-x') {
+    cfg.offsetX = Math.round((layout.surfW % stepX) / 2);
+  } else if (mode === 'center-both') {
+    cfg.offsetX = Math.round((layout.surfW % stepX) / 2);
+    cfg.offsetY = Math.round((layout.surfH % stepY) / 2);
+  }
+  syncRightPanelUI();
+  renderSurfaceList();
+  refreshActiveViews();
+}
+
+function autoOptimizeAlignment() {
+  const surfKey = state.activeSurface;
+  const cfg = ensureSurfaceConfig(surfKey);
+  const layout = computeSurfaceTiles(surfKey);
+  const stepX = layout.tW + cfg.groutWidth;
+  const stepY = layout.tH + cfg.groutWidth;
+
+  const candX1 = Math.round((layout.surfW % stepX) / 2);
+  const candX2 = Math.round(((layout.surfW + stepX) % stepX) / 2 + stepX / 2) % Math.round(stepX);
+  cfg.offsetX = candX1;
+  const r1 = computeSurfaceTiles(surfKey);
+  cfg.offsetX = candX2;
+  const r2 = computeSurfaceTiles(surfKey);
+  cfg.offsetX = r2.minCutW > r1.minCutW ? candX2 : candX1;
+
+  const candY1 = Math.round((layout.surfH % stepY) / 2);
+  const candY2 = Math.round(((layout.surfH + stepY) % stepY) / 2 + stepY / 2) % Math.round(stepY);
+  cfg.offsetY = candY1;
+  const ry1 = computeSurfaceTiles(surfKey);
+  cfg.offsetY = candY2;
+  const ry2 = computeSurfaceTiles(surfKey);
+  cfg.offsetY = ry2.minCutH > ry1.minCutH ? candY2 : candY1;
+
+  syncRightPanelUI();
+  renderSurfaceList();
+  refreshActiveViews();
+  showToast('Раскладка центрирована для минимизации узких подрезок');
+}
+
+function updateGrout() {
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.groutWidth = Number(document.getElementById('inp-grout-width').value);
+  cfg.groutColor = document.getElementById('inp-grout-color').value;
+  document.getElementById('val-grout-width').textContent = `${cfg.groutWidth.toFixed(1)} мм`;
+  refreshActiveViews();
+}
+
+function setGroutColor(hex) {
+  document.getElementById('inp-grout-color').value = hex;
+  updateGrout();
+}
+
+function applyCurrentLayoutToAllWalls() {
+  const src = ensureSurfaceConfig(state.activeSurface);
+  getWallSegments().forEach(w => {
+    state.surfaces[w.id] = JSON.parse(JSON.stringify(src));
+    state.surfaces[w.id].customImage = src.customImage;
+  });
+  renderSurfaceList();
+  refreshActiveViews();
+  showToast('Раскладка применена ко всем стенам контура');
+}
+
+function toggleCutWarning() {
+  state.highlightNarrowCuts = !state.highlightNarrowCuts;
+  const btn = document.getElementById('btn-cut-warn');
+  btn.className = state.highlightNarrowCuts
+    ? 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition'
+    : 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-400 hover:text-white transition';
+  refreshActiveViews();
+}
+
+function toggleFixturesVisibility() {
+  state.showFixtures = !state.showFixtures;
+  fixturesGroup.visible = state.showFixtures;
+  const btn = document.getElementById('btn-toggle-fixtures');
+  btn.classList.toggle('text-blue-400', state.showFixtures);
+  btn.classList.toggle('text-slate-400', !state.showFixtures);
+}
+
+function renderMaterialSwatches() {
+  const container = document.getElementById('material-swatches');
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  container.innerHTML = MATERIALS.map(m => {
+    const selected = !cfg.customColor && !cfg.customImage && cfg.materialId === m.id;
+    return `
+      <button onclick="selectMaterial('${m.id}')" title="${m.name}" class="group flex flex-col items-center gap-1 p-1 rounded-lg border transition ${selected ? 'border-blue-500 bg-blue-500/15' : 'border-slate-800 hover:border-slate-600 bg-slate-900'}">
+        <div class="w-full h-8 rounded-md shadow-inner" style="background: linear-gradient(135deg, ${m.color}, ${m.secondary});"></div>
+        <span class="text-[9px] text-slate-300 truncate w-full text-center">${m.name.split(' ')[0]}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function updateCutStatusBanner() {
+  const res = computeSurfaceTiles(state.activeSurface);
+  const el = document.getElementById('surface-cut-status');
+  if (res.narrowCutsCount > 0) {
+    el.className = 'p-2 rounded-lg bg-red-500/15 border border-red-500/35 text-[11px] flex items-center justify-between text-red-300';
+    el.innerHTML = `<span>Узких подрезок (&lt;100мм): <strong>${res.narrowCutsCount} шт</strong></span><span class="font-mono-num">Мин: ${Math.min(res.minCutW, res.minCutH)} мм</span>`;
+  } else {
+    el.className = 'p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] flex items-center justify-between text-emerald-300';
+    el.innerHTML = `<span>Подрезки в норме (&ge;100мм)</span><span class="font-mono-num">${res.wholeCount} цел / ${res.cutCount} рез</span>`;
+  }
+}
+
+function syncRightPanelUI() {
+  const meta = getSurfaceMeta(state.activeSurface);
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+
+  document.getElementById('active-surface-dims').textContent = `${meta.w} × ${meta.h} мм`;
+  document.getElementById('tile-w').value = cfg.tileW;
+  document.getElementById('tile-h').value = cfg.tileH;
+  document.getElementById('tile-area-single').textContent = `${((cfg.tileW * cfg.tileH) / 1_000_000).toFixed(2)} м²/шт`;
+
+  const mat = MATERIALS.find(m => m.id === cfg.materialId);
+  document.getElementById('active-material-name').textContent = cfg.customImage ? 'Своя текстура' : (cfg.customColor ? cfg.customColor : (mat ? mat.name : ''));
+
+  const bH = document.getElementById('btn-orient-horiz');
+  const bV = document.getElementById('btn-orient-vert');
+  if (cfg.orientation === 'horizontal') {
+    bH.className = 'py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-blue-600 border-blue-500 text-white';
+    bV.className = 'py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800';
+  } else {
+    bV.className = 'py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-blue-600 border-blue-500 text-white';
+    bH.className = 'py-1.5 px-2 rounded-lg text-xs font-medium border transition flex items-center justify-center gap-1.5 bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800';
+  }
+
+  ['grid', 'half', 'third', 'herringbone'].forEach(p => {
+    const btn = document.getElementById(`btn-pat-${p}`);
+    btn.className = cfg.pattern === p
+      ? 'pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-blue-600/20 border-blue-500 text-blue-300'
+      : 'pat-btn py-1.5 px-2 rounded-lg text-xs font-medium border bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800';
+  });
+
+  document.getElementById('inp-offset-x').value = cfg.offsetX;
+  document.getElementById('num-offset-x').value = cfg.offsetX;
+  document.getElementById('val-offset-x').textContent = `${cfg.offsetX} мм`;
+
+  document.getElementById('inp-offset-y').value = cfg.offsetY;
+  document.getElementById('num-offset-y').value = cfg.offsetY;
+  document.getElementById('val-offset-y').textContent = `${cfg.offsetY} мм`;
+
+  document.getElementById('inp-grout-width').value = cfg.groutWidth;
+  document.getElementById('val-grout-width').textContent = `${cfg.groutWidth.toFixed(1)} мм`;
+  document.getElementById('inp-grout-color').value = cfg.groutColor;
+
+  renderMaterialSwatches();
+  updateCutStatusBanner();
+}
+
+/**
+ * ============================================================================
+ * BLUEPRINT / PHOTO OVERLAY & PROJECT JSON SAVE/LOAD
+ * ============================================================================
+ */
+function handleBlueprintUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      state.blueprint.imageSrc = e.target.result;
+      state.blueprint.imageObj = img;
+      document.getElementById('blueprint-controls').classList.remove('hidden');
+      refreshActiveViews();
+      showToast('Чертеж/фото наложено на выбранную поверхность');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function updateBlueprintSettings() {
+  state.blueprint.targetSurface = document.getElementById('bp-target-surface').value;
+  const op = Number(document.getElementById('bp-opacity').value);
+  state.blueprint.opacity = op / 100;
+  document.getElementById('bp-opacity-val').textContent = `${op}%`;
+  state.blueprint.scaleX = Number(document.getElementById('bp-scale-x').value) || 100;
+  state.blueprint.scaleY = Number(document.getElementById('bp-scale-y').value) || 100;
+  refreshActiveViews();
+}
+
+function removeBlueprint() {
+  state.blueprint.imageSrc = null;
+  state.blueprint.imageObj = null;
+  document.getElementById('blueprint-controls').classList.add('hidden');
+  refreshActiveViews();
+  showToast('Подложка удалена');
+}
+
+function loadDemoBlueprint() {
+  const c = document.createElement('canvas');
+  c.width = 800; c.height = 600;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 800, 600);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)'; ctx.lineWidth = 1;
+  for (let x = 0; x < 800; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 600); ctx.stroke(); }
+  for (let y = 0; y < 600; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(800, y); ctx.stroke(); }
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.strokeRect(20, 20, 760, 560);
+  ctx.font = 'bold 18px monospace'; ctx.fillStyle = '#38bdf8';
+  ctx.fillText('ПЛАН ПРИВЯЗКИ ИНСТАЛЛЯЦИИ, НИШИ И САНТЕХНИКИ', 45, 55);
+  ctx.strokeStyle = '#f43f5e'; ctx.setLineDash([8, 6]);
+  ctx.beginPath(); ctx.moveTo(280, 20); ctx.lineTo(280, 580); ctx.moveTo(660, 20); ctx.lineTo(660, 580); ctx.stroke();
+
+  const img = new Image();
+  img.onload = () => {
+    state.blueprint.imageObj = img;
+    state.blueprint.targetSurface = 'floor';
+    document.getElementById('blueprint-controls').classList.remove('hidden');
+    syncSurfaceSelectors();
+    selectSurface('floor');
+    showToast('Демо-чертеж привязки загружен на пол');
+  };
+  img.src = c.toDataURL();
+}
+
+function exportProjectJSON() {
+  const exportData = {
+    version: '2.1',
+    room: state.room,
+    surfaces: state.surfaces,
+    niches: state.niches,
+    boxes: state.boxes,
+    openings: state.openings,
+    exclusions: state.exclusions,
+    applyExclusions: state.applyExclusions,
+    fixtures: state.fixtures
+  };
+  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Tile3D_CAD_Project.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Проект сохранен в файл JSON');
+}
+
+function importProjectJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.room && data.surfaces) {
+        state.room = data.room;
+        state.surfaces = data.surfaces;
+        if (data.niches) state.niches = data.niches;
+        if (data.boxes) state.boxes = data.boxes;
+        if (data.openings) state.openings = data.openings;
+        if (data.exclusions) state.exclusions = data.exclusions;
+        if (typeof data.applyExclusions === 'boolean') state.applyExclusions = data.applyExclusions;
+        if (data.fixtures) state.fixtures = data.fixtures;
+        ensureClockwisePolygon(state.room.vertices);
+        updateAllPanels();
+        showToast('Проект успешно загружен');
+      }
+    } catch (err) {
+      showToast('Ошибка чтения JSON-файла проекта');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function updateAllPanels() {
+  updateRoomAreaBadge();
+  renderVerticesList();
+  renderStructuresPanels();
+  renderExclusionsPanel();
+  renderFixturesPanel();
+  syncSurfaceSelectors();
+  renderSurfaceList();
+  syncRightPanelUI();
+  refreshActiveViews();
+}
+
+/**
+ * ============================================================================
+ * BOOTSTRAP APPLICATION
+ * ============================================================================
+ */
+window.onload = function () {
+  lucide.createIcons();
+  ensureClockwisePolygon(state.room.vertices);
+  updateRoomAreaBadge();
+  renderVerticesList();
+  renderStructuresPanels();
+  renderExclusionsPanel();
+  renderFixturesPanel();
+  syncSurfaceSelectors();
+  renderSurfaceList();
+  syncRightPanelUI();
+  initPlanCanvasInteractions();
+  initElevationCanvasInteractions();
+  initThreeJS();
+};
+</script>
+</body>
+</html>
