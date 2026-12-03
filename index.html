@@ -411,10 +411,12 @@
 
         <!-- 2D Elevation Interactive Controls -->
         <div id="elev-controls-bar" class="hidden pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1 rounded-xl shadow-lg text-[11px]">
-          <button onclick="addExclusionOnCurrentSurface()" class="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-medium">
-            <i data-lucide="plus" class="w-3 h-3"></i> Зона вычета на эту поверхность
+          <button onclick="alignTileToDoorOpening(true)" class="flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/30 font-medium" title="Подогнать формат и сдвиг так, чтобы швы шли строго по краям двери без Г-резки">
+            <i data-lucide="door-open" class="w-3 h-3"></i> Без Г-резки у двери
           </button>
-          <span class="text-slate-400 hidden sm:inline">Тяните зону вычета или её углы мышкой</span>
+          <button onclick="addExclusionOnCurrentSurface()" class="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 font-medium">
+            <i data-lucide="plus" class="w-3 h-3"></i> Зона вычета
+          </button>
         </div>
       </div>
 
@@ -641,6 +643,24 @@
             <button onclick="alignSurface('left-bottom')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">От лев. угла</button>
             <button onclick="alignSurface('center-x')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">Центр по X</button>
             <button onclick="alignSurface('center-both')" class="py-1.5 px-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-300">Центр X и Y</button>
+          </div>
+
+          <!-- Door / Opening Seam Alignment (No L-cuts) -->
+          <div id="opening-align-box" class="hidden pt-1.5 border-t border-slate-700/60 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-indigo-300 font-medium flex items-center gap-1">
+                <i data-lucide="door-open" class="w-3.5 h-3.5"></i> Раскладка без Г-резки
+              </span>
+              <span class="text-[10px] text-slate-400">швы по проему</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button onclick="alignTileToDoorOpening(false)" class="py-1.5 px-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-200 font-medium transition">
+                Сдвиг шва к двери
+              </button>
+              <button onclick="alignTileToDoorOpening(true)" class="py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition">
+                Подогнать под проем
+              </button>
+            </div>
           </div>
 
           <div>
@@ -3229,6 +3249,7 @@ function renderStructuresPanels() {
       <div class="bg-slate-800/50 border border-slate-800 rounded-xl p-2.5 space-y-2 text-[11px]">
         <div class="flex items-center justify-between gap-2">
           <input type="text" value="${o.name}" onchange="updateStructureItem('openings', '${o.id}', 'name', this.value)" class="bg-transparent font-semibold text-slate-200 focus:outline-none w-full">
+          <button onclick="alignWallToSpecificOpening('${o.id}')" title="Выровнять швы плитки по контуру этого проема (без Г-резки)" class="px-1.5 py-0.5 rounded bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/30 text-[10px] shrink-0">Без Г-резки</button>
           <button onclick="removeStructureItem('openings', '${o.id}')" class="text-slate-400 hover:text-red-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
         <div class="grid grid-cols-2 gap-1.5">
@@ -3694,6 +3715,73 @@ function alignSurface(mode) {
   refreshActiveViews();
 }
 
+/**
+ * Aligns tile grid strictly with a door/window opening (or niche) so vertical seams
+ * pass along the left/right jambs and a horizontal seam passes along the top lintel —
+ * completely eliminating L-shaped ("буквой Г") tile cuts!
+ */
+function alignTileToDoorOpening(fitTileSize = true) {
+  const meta = getSurfaceMeta(state.activeSurface);
+  if (meta.category !== 'wall') {
+    showToast('Выберите стену с дверным проемом');
+    return;
+  }
+  const hole = meta.holes.find(h => h.kind === 'opening') || meta.holes[0];
+  if (!hole) {
+    showToast('На выбранной стене нет проема или ниши');
+    return;
+  }
+
+  const cfg = ensureSurfaceConfig(state.activeSurface);
+  cfg.pattern = 'grid'; // Seam-to-seam guarantees continuous vertical & horizontal lines
+
+  if (fitTileSize) {
+    // 1. Fit horizontal tile width so N tiles span the exact opening width (hole.w)
+    const colsInOpening = hole.w >= 950 ? 2 : 1;
+    const targetTW = Math.max(150, Math.round((hole.w - (colsInOpening - 1) * cfg.groutWidth) / colsInOpening));
+
+    // 2. Fit vertical tile height so M rows reach the top of the opening (hole.y + hole.h)
+    const topY = hole.y + hole.h;
+    const rowsBelowTop = Math.max(2, Math.round(topY / 680));
+    const targetTH = Math.max(150, Math.round((topY - (rowsBelowTop - 1) * cfg.groutWidth) / rowsBelowTop));
+
+    if (targetTW >= targetTH) {
+      cfg.orientation = 'horizontal';
+      cfg.tileW = targetTW;
+      cfg.tileH = targetTH;
+    } else {
+      cfg.orientation = 'vertical';
+      cfg.tileW = targetTW;
+      cfg.tileH = targetTH;
+    }
+  }
+
+  const layout = computeSurfaceTiles(state.activeSurface);
+  const stepX = layout.tW + cfg.groutWidth;
+  const stepY = layout.tH + cfg.groutWidth;
+
+  // Shift X so a vertical seam falls right on the left edge of the opening (hole.x)
+  cfg.offsetX = Math.round(((hole.x % stepX) + stepX) % stepX);
+  // Shift Y so a horizontal seam falls right on the top edge of the opening (hole.y + hole.h)
+  const topEdge = hole.y + hole.h;
+  cfg.offsetY = Math.round(((topEdge % stepY) + stepY) % stepY);
+
+  syncRightPanelUI();
+  renderSurfaceList();
+  refreshActiveViews();
+  showToast(fitTileSize
+    ? `Швы и формат (${cfg.tileW}×${cfg.tileH} мм) привязаны к «${hole.label}» — Г-резка исключена!`
+    : `Швы сдвинуты к краям «${hole.label}»`);
+}
+
+function alignWallToSpecificOpening(openingId) {
+  const op = state.openings.find(o => o.id === openingId);
+  if (!op) return;
+  selectSurface(`wall_${op.wallIndex}`);
+  alignTileToDoorOpening(true);
+  setViewMode('2d');
+}
+
 function autoOptimizeAlignment() {
   const surfKey = state.activeSurface;
   const cfg = ensureSurfaceConfig(surfKey);
@@ -3793,6 +3881,13 @@ function updateCutStatusBanner() {
 function syncRightPanelUI() {
   const meta = getSurfaceMeta(state.activeSurface);
   const cfg = ensureSurfaceConfig(state.activeSurface);
+
+  // Show/hide "Без Г-резки" alignment box when active wall has an opening/niche
+  const alignBox = document.getElementById('opening-align-box');
+  if (alignBox) {
+    const hasHoles = meta.category === 'wall' && meta.holes && meta.holes.length > 0;
+    alignBox.classList.toggle('hidden', !hasHoles);
+  }
 
   document.getElementById('active-surface-dims').textContent = `${meta.w} × ${meta.h} мм`;
   document.getElementById('tile-w').value = cfg.tileW;
